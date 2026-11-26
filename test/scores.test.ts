@@ -52,10 +52,21 @@ describe('ingestMessage', () => {
     expect(store.scoresForDay('2026-11-06')).toHaveLength(3);
   });
 
-  it('rejects a MapTap result for another date', () => {
-    const r = ingestMessage(store, message({ text: MAPTAP('November 5', 900), timestamp: cet('2026-11-06T08:00:00') }), TZ);
-    expect(r[0]).toMatchObject({ outcome: 'stale' });
-    expect(store.scoresForDay('2026-11-06')).toHaveLength(0);
+  it('rejects a MapTap result for an older date', () => {
+    const r = ingestMessage(store, message({ text: MAPTAP('November 4', 900), timestamp: cet('2026-11-06T08:00:00') }), TZ);
+    expect(r[0]).toMatchObject({ outcome: 'stale', reason: 'result is for 2026-11-04' });
+    expect(store.scoresBetween('2026-11-01', '2026-11-30')).toHaveLength(0);
+  });
+
+  it("counts yesterday's MapTap posted after midnight, and tomorrow's from a later timezone, for the printed date", () => {
+    const late = ingestMessage(store, message({ text: MAPTAP('November 5', 900), timestamp: cet('2026-11-06T00:30:00') }), TZ);
+    expect(late[0]).toMatchObject({ outcome: 'inserted', day: '2026-11-05' });
+    const early = ingestMessage(
+      store,
+      message({ text: MAPTAP('November 17', 950), playerJid: '1002@lid', pushName: 'Bob', timestamp: cet('2026-11-16T23:30:00') }),
+      TZ,
+    );
+    expect(early[0]).toMatchObject({ outcome: 'inserted', day: '2026-11-17' });
   });
 
   it('accepts MapTap around new year', () => {
@@ -84,6 +95,22 @@ describe('ingestMessage', () => {
     ingestMessage(store, message({ text: MAPTAP('November 6', 900), playerJid: '1001@lid', phoneJid: pn }), TZ);
     expect(new Set(store.scoresForDay('2026-11-06').map((r) => r.player_jid))).toEqual(new Set(['1001@lid']));
     expect(store.players().map((p) => p.jid)).toEqual(['1001@lid']);
+  });
+});
+
+describe('games that switch at midnight UTC', () => {
+  it("counts a Krillion result posted just after local midnight for the previous day's dive", () => {
+    const store = new Store(':memory:');
+    const krill = (n: number, score: number) => `Krillion #${n} 🦐\n${score}\n\n🐟🦑🏮🐟🐟🫧🦑`;
+    ingestMessage(store, message({ text: krill(132, 305), timestamp: cet('2026-11-24T16:51:00') }), TZ);
+    const late = ingestMessage(
+      store,
+      message({ text: krill(132, 240), playerJid: '1002@lid', pushName: 'Bob', timestamp: cet('2026-11-25T00:07:00') }),
+      TZ,
+    );
+    expect(late).toMatchObject([{ game: 'krillion', day: '2026-11-24', outcome: 'inserted' }]);
+    const next = ingestMessage(store, message({ text: krill(133, 230), timestamp: cet('2026-11-25T06:10:00') }), TZ);
+    expect(next).toMatchObject([{ day: '2026-11-25', outcome: 'inserted' }]);
   });
 });
 

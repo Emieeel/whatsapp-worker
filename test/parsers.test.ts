@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseScores } from '../src/games/index.js';
+import { krillion } from '../src/games/krillion.js';
 import { maptap } from '../src/games/maptap.js';
 import { polderprikker } from '../src/games/polderprikker.js';
 import { timeguessr } from '../src/games/timeguessr.js';
@@ -92,6 +93,33 @@ describe('TimeGuessr', () => {
     ['only the link', 'https://timeguessr.com'],
   ])('rejects %s', (_label, text) => {
     expect(timeguessr.parse(text)).toBeNull();
+  });
+});
+
+describe('Krillion', () => {
+  it('parses the canonical share text', () => {
+    expect(krillion.parse('Krillion #132 🦐\n305\n\n🐟🦑🏮🐟🐟🫧🦑\nhttps://krillion.io/')).toEqual({
+      score: 305,
+      maxScore: 700,
+      puzzle: '132',
+    });
+  });
+
+  it.each([
+    ['another dive buddy and no link', 'Krillion #133 🐙\n80\n\n⬛🫧🫧🐟🫧🫧🫧', 80, '133'],
+    ['score on the same line', 'Krillion #134 🦐 255', 255, '134'],
+    ['a points suffix', 'Krillion #135\n700 pts', 700, '135'],
+  ])('handles %s', (_label, text, score, puzzle) => {
+    expect(krillion.parse(text)).toEqual({ score, maxScore: 700, puzzle });
+  });
+
+  it.each([
+    ['the bot\'s own leaderboard', '🦐 *Krillion* #132\n🥇 Jan — 305\n🥈 Eva — 240'],
+    ['score above 700', 'Krillion #132 🦐\n750'],
+    ['just talking about it', 'Krillion is leuk, doe je mee?'],
+    ['only the link', 'https://krillion.io/'],
+  ])('rejects %s', (_label, text) => {
+    expect(krillion.parse(text)).toBeNull();
   });
 });
 

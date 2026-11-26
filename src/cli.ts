@@ -23,9 +23,10 @@ const USAGE = `Usage: cli <command>
   roast [who] [--as name] [--times n]
                        roast someone or something (SHOW_PROMPT=1 also prints the prompt)
   players              known players and their ids (for aliases in config.json)
-  import <file> [--apply]
+  import <file> [--apply] [--you <name>]
                        import past scores from a WhatsApp chat export (.txt);
-                       without --apply it only shows what would be imported
+                       without --apply it only shows what would be imported;
+                       --you names the exporter (their messages show up as "You")
   parse                read a game result from stdin and show what would be stored
   backup <file>        consistent copy of the database (safe while the bot runs)`;
 
@@ -60,12 +61,14 @@ async function main(): Promise<void> {
         timeZone: cfg.timezone,
         aliases: cfg.aliases,
         apply: process.argv.includes('--apply'),
+        you: process.argv.includes('--you') ? process.argv[process.argv.indexOf('--you') + 1] : undefined,
       });
       console.log(`Score messages found: ${report.scoreMessages}\n\nPlayers:`);
       for (const [author, ref] of report.mapping) console.log(`  ${author.padEnd(20)} -> ${ref.jid.padEnd(30)} (${ref.how})`);
       if (report.unresolved.length > 0) {
         console.log(`\nCould not match: ${report.unresolved.join(', ')}`);
         console.log('Add them to "aliases" in config.json (phone number or id -> exactly this name) and run again.');
+        console.log('Your own messages show up as "You": pass --you <your name> for those.');
         process.exitCode = 1;
         return;
       }

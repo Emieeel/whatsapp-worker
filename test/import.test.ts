@@ -61,6 +61,38 @@ describe('parseExport', () => {
   });
 });
 
+describe('parseExport, US iOS format', () => {
+  const US = [
+    'Messages and calls are end-to-end encrypted.',
+    '[10/18/26, 12:26:09 AM] - Anna created the group',
+    '[10/18/26, 12:56:54 AM] Anna: www.maptap.gg October 18',
+    'Final score: 972',
+    '[11/24/26, 4:51:05 PM] You: Krillion #132 🦐',
+    '305',
+    '',
+    '🐟🦑🏮🐟🐟🫧🦑',
+  ].join('\n');
+
+  it('reads month-first dates with AM/PM and skips system lines', () => {
+    const msgs = parseExport(US, TZ);
+    expect(msgs.map((m) => m.author)).toEqual(['Anna', 'You']);
+    expect(msgs[0]!.timestamp).toBe(Date.parse('2026-10-17T22:56:54Z') / 1000); // 00:56 CEST
+    expect(msgs[1]!.timestamp).toBe(Date.parse('2026-11-24T15:51:05Z') / 1000); // 16:51 CET
+    expect(msgs[1]!.text).toBe('Krillion #132 🦐\n305\n\n🐟🦑🏮🐟🐟🫧🦑');
+  });
+
+  it('maps "You" to the given name', () => {
+    const store = new Store(':memory:');
+    store.upsertPlayer('1@lid', undefined, 'Anna', 1);
+    store.upsertPlayer('2@lid', undefined, 'Daan', 1);
+    const opts = { timeZone: TZ, aliases: new Map<string, string>(), apply: true };
+    expect(importExport(store, US, opts).unresolved).toEqual(['You']);
+    const report = importExport(store, US, { ...opts, you: 'Daan' });
+    expect(report.mapping.get('Daan')?.jid).toBe('2@lid');
+    expect(report.counts).toEqual({ maptap: { inserted: 1 }, krillion: { inserted: 1 } });
+  });
+});
+
 describe('resolveAuthors', () => {
   const players = [
     player('1@lid', '31600000001@s.whatsapp.net', 'Anna de Vries'),
@@ -136,9 +168,9 @@ describe('importExport', () => {
     const store = setup();
     const report = importExport(store, EXPORT, { ...opts, apply: false });
     expect(report.applied).toBe(false);
-    expect(report.counts.maptap).toEqual({ inserted: 2, ignored: 1, stale: 1 });
+    expect(report.counts.maptap).toEqual({ inserted: 3, ignored: 1 });
     expect(report.counts.polderprikker).toEqual({ ignored: 1, inserted: 1 });
-    expect(store.scoresBetween('2026-10-01', '2026-11-30')).toHaveLength(1);
+    expect(store.scoresBetween('2026-10-01', '2026-11-30')).toHaveLength(1); // only the live one
   });
 
   it('imports scores, keeps the first one per day and is safe to run twice', () => {
@@ -146,14 +178,13 @@ describe('importExport', () => {
     const report = importExport(store, EXPORT, { ...opts, apply: true });
     expect(report.applied).toBe(true);
     expect(report.mapping.get('Eva Bakker')?.jid).toBe('5@lid');
-    expect(report.stale).toEqual([
-      { author: 'Carla', day: '2026-10-19', game: 'maptap', score: 900, reason: 'result is for 2026-10-18' },
-    ]);
+    expect(report.stale).toEqual([]); // the October 18 result posted after midnight counts for October 18
 
     const rows = store.scoresBetween('2026-10-01', '2026-11-30');
     expect(rows.map((r) => [r.game_day, r.player_jid, r.score, r.message_id.startsWith('import-')])).toEqual([
       ['2026-10-18', '1@lid', 972, true],
       ['2026-10-18', '2@lid', 970, true], // the later 1000 does not count
+      ['2026-10-18', '3@lid', 900, true],
       ['2026-11-06', '4@lid', 4691, false], // live copy kept
       ['2026-11-07', '5@lid', 4000, true],
     ]);
@@ -163,7 +194,7 @@ describe('importExport', () => {
     expect(store.players().find((p) => p.jid === '1@lid')?.name).toBe('Anna de Vries');
 
     const again = importExport(store, EXPORT, { ...opts, apply: true });
-    expect(again.counts.maptap).toEqual({ duplicate: 2, ignored: 1, stale: 1 });
-    expect(store.scoresBetween('2026-10-01', '2026-11-30')).toHaveLength(4);
+    expect(again.counts.maptap).toEqual({ duplicate: 3, ignored: 1 });
+    expect(store.scoresBetween('2026-10-01', '2026-11-30')).toHaveLength(5);
   });
 });

@@ -30,34 +30,47 @@ export interface ImportReport {
 }
 
 // Android: "18/10/2026, 00:56 - Name: text"   iOS: "[18/10/2026, 00:56:12] Name: text"
-// Also accepts '-' or '.' as date separator and a missing comma. Dates are day-first.
+// US iOS: "[10/18/26, 12:56:12 AM] Name: text". Day-first or month-first is detected per file.
 const HEADER =
-  /^\[?(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\]?(?:\s+-)?\s+(.*)$/;
+  /^\[?(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([AaPp])\.?\s*[Mm]\.?)?\]?(?:\s+-)?\s+(.*)$/;
 
 const pad = (n: string | number) => String(n).padStart(2, '0');
 
+/** Names WhatsApp uses for the exporter's own messages. */
+export const SELF_AUTHORS = new Set(['you', 'jij', 'jou', 'u']);
+
 export function parseExport(content: string, timeZone: string): ExportMessage[] {
+  const lines = content.split(/\r?\n/).map((raw) => raw.replace(/[\u200e\u200f]/g, '').replace(/[\u202f\u00a0]/g, ' '));
+  const headers = lines.map((line) => HEADER.exec(line));
+
+  // Which number is the day? Any value above 12 settles it; otherwise AM/PM means US (month first).
+  let monthFirst = headers.some((m) => m?.[7]);
+  if (headers.some((m) => m && Number(m[1]) > 12)) monthFirst = false;
+  else if (headers.some((m) => m && Number(m[2]) > 12)) monthFirst = true;
+
   const out: Array<{ author: string | null; text: string; timestamp: number }> = [];
-  for (const raw of content.split(/\r?\n/)) {
-    const line = raw.replace(/[‎‏]/g, '');
-    const m = HEADER.exec(line);
+  lines.forEach((line, i) => {
+    const m = headers[i];
     if (!m) {
       // Continuation of a multi-line message.
       if (out.length > 0) out[out.length - 1]!.text += `\n${line}`;
-      continue;
+      return;
     }
-    const [, d, mo, y, h, mi, s, rest = ''] = m;
+    const [, a, b, y, h, mi, s, ampm, rest = ''] = m;
+    const [d, mo] = monthFirst ? [b!, a!] : [a!, b!];
     const year = y!.length === 2 ? 2000 + Number(y) : Number(y);
+    let hour = Number(h);
+    if (ampm) hour = (hour % 12) + (ampm.toLowerCase() === 'p' ? 12 : 0);
     // Exports without seconds: use the end of the minute, so a copy of the same message that the
     // bot already recorded live (with exact seconds) keeps counting as the earlier one.
-    const timestamp = zonedTimeToUnix(`${year}-${pad(mo!)}-${pad(d!)}`, Number(h), Number(mi), s ? Number(s) : 59, timeZone);
+    const timestamp = zonedTimeToUnix(`${year}-${pad(mo)}-${pad(d)}`, hour, Number(mi), s ? Number(s) : 59, timeZone);
     const sep = rest.indexOf(': ');
     out.push(
-      sep > 0
+      sep > 0 && !rest.startsWith('- ')
         ? { author: rest.slice(0, sep).trim(), text: rest.slice(sep + 2), timestamp }
         : { author: null, text: rest, timestamp }, // system message ("X added Y")
     );
-  }
+  });
   return out.filter((msg): msg is ExportMessage => msg.author !== null);
 }
 
@@ -135,9 +148,12 @@ class Rollback extends Error {}
 export function importExport(
   store: Store,
   content: string,
-  opts: { timeZone: string; aliases: Map<string, string>; apply: boolean },
+  opts: { timeZone: string; aliases: Map<string, string>; apply: boolean; you?: string },
 ): ImportReport {
-  const messages = parseExport(content, opts.timeZone).filter((m) => parseScores(m.text).length > 0);
+  const messages = parseExport(content, opts.timeZone)
+    .filter((m) => parseScores(m.text).length > 0)
+    // The exporter's own messages appear as "You": treat them as written by `you`.
+    .map((m) => (opts.you && SELF_AUTHORS.has(m.author.toLocaleLowerCase('nl')) ? { ...m, author: opts.you } : m));
   const authors = [...new Set(messages.map((m) => m.author))];
   const { mapping, unresolved } = resolveAuthors(authors, opts.aliases, store.players(), store.members());
   const report: ImportReport = { mapping, unresolved, scoreMessages: messages.length, counts: {}, stale: [], applied: false };

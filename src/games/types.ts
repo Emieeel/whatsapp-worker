@@ -19,8 +19,13 @@ export interface GameParser {
   /** Display name used in leaderboards. */
   name: string;
   emoji: string;
-  /** Maximum attainable score; used to normalise scores for the combined ranking. */
+  /** Maximum attainable score; rejects impossible results and gives context in roasts. */
   maxScore: number;
+  /**
+   * Timezone that decides which day a result counts for, when the game's daily puzzle does not
+   * switch at local midnight (e.g. 'UTC'). Defaults to the bot's timezone.
+   */
+  dayTimeZone?: string;
   /** Return the score if `text` is a result for this game, otherwise null. */
   parse(text: string): ParsedScore | null;
 }

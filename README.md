@@ -1,6 +1,6 @@
 # WhatsApp score bot
 
-Tracks daily **Polderprikker**, **MapTap** and **TimeGuessr** scores in a WhatsApp group of friends and posts a
+Tracks daily **Polderprikker**, **MapTap**, **TimeGuessr** and **Krillion** scores in a WhatsApp group of friends and posts a
 leaderboard every evening at 22:00 (Europe/Amsterdam), with a weekly summary on Sundays.
 
 - Logs in as a *linked device* of a separate WhatsApp account (Baileys 7, no browser).
@@ -79,6 +79,7 @@ In WhatsApp: open the group → ⋮ → *More → Export chat → Without media*
 ```bash
 npm run cli -- import "WhatsApp Chat with <group>.txt"           # preview, stores nothing
 npm run cli -- import "WhatsApp Chat with <group>.txt" --apply   # import
+npm run cli -- import chat.txt --you Jan    # your own messages show up as "You" in some exports
 ```
 
 Only score messages are imported, with the same rules as live (first score per game per day,

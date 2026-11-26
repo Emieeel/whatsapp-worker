@@ -1,7 +1,7 @@
 import type { InsertOutcome, Store } from './db.js';
 import { parseScores } from './games/index.js';
 import { shortId } from './names.js';
-import { dayKey, resolveMonthDay } from './time.js';
+import { addDays, dayKey, resolveMonthDay } from './time.js';
 
 /** The minimum we need from a WhatsApp message. Nothing else is ever stored. */
 export interface IncomingMessage {
@@ -36,23 +36,28 @@ export function ingestMessage(store: Store, msg: IncomingMessage, timeZone: stri
     store.mergePlayerIds(msg.phoneJid, msg.playerJid);
   }
 
-  const day = dayKey(new Date(msg.timestamp * 1000), timeZone);
+  const when = new Date(msg.timestamp * 1000);
   const name = msg.pushName?.trim() || shortId(msg.playerJid);
   const results: IngestResult[] = [];
   let anyValid = false;
 
   for (const { game, result } of found) {
-    const base = { game: game.id, score: result.score, maxScore: result.maxScore, day };
+    let day = dayKey(when, game.dayTimeZone ?? timeZone);
     let puzzle = result.puzzle;
 
     if (result.puzzleDate) {
+      // A dated result counts for the date printed on it, if that is yesterday, today or tomorrow:
+      // yesterday's result posted after midnight, or tomorrow's from someone in a later timezone.
       const printed = resolveMonthDay(result.puzzleDate.month, result.puzzleDate.day, day);
-      if (printed !== day) {
+      if (!printed || ![addDays(day, -1), day, addDays(day, 1)].includes(printed)) {
+        const base = { game: game.id, score: result.score, maxScore: result.maxScore, day };
         results.push({ ...base, outcome: 'stale', reason: `result is for ${printed ?? 'an invalid date'}` });
         continue;
       }
+      day = printed;
       puzzle ??= printed;
     }
+    const base = { game: game.id, score: result.score, maxScore: result.maxScore, day };
     if (puzzle && store.puzzleSeenBefore(game.id, puzzle, day)) {
       results.push({ ...base, outcome: 'stale', reason: `puzzle ${puzzle} was already played on an earlier day` });
       continue;
