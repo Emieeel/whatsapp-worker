@@ -140,9 +140,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2), env = process
     activePlayerDays: Number(env.ACTIVE_PLAYER_DAYS || 14),
     ai: aiConfig(env),
     alert: {
-      email: env.ALERT_EMAIL?.trim() || undefined,
-      // ntfy topics are public by name: default to one nobody will guess.
-      ntfyTopic: env.ALERT_NTFY_TOPIC?.trim() || `scorebot-${(groupJid ?? 'none').replace(/\D/g, '').slice(-10)}-alerts`,
+      ntfyTopic: env.ALERT_NTFY_TOPIC?.trim() || undefined,
       afterMinutes: Number(env.ALERT_AFTER_MINUTES || 15),
     },
   };

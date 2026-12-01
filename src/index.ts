@@ -74,7 +74,7 @@ async function main(): Promise<void> {
     ? new ConnectionWatch(alert, cfg.alert.afterMinutes, () => client.isConnected(), () => client.lastProblem())
     : undefined;
   if (watch) {
-    log.info({ afterMinutes: cfg.alert.afterMinutes }, 'Connection alerts by e-mail are on');
+    log.info({ afterMinutes: cfg.alert.afterMinutes }, 'Connection alerts via ntfy are on');
     setInterval(() => void watch!.tick(), 60_000).unref();
   }
 

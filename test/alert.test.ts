@@ -31,16 +31,16 @@ describe('ConnectionWatch', () => {
 });
 
 describe('makeAlerter', () => {
-  it('posts to ntfy with the e-mail header, and is off without an address', async () => {
+  it('posts to the ntfy topic, and is off without one', async () => {
     const calls: Array<{ url: string; init: RequestInit }> = [];
     const fake = (async (url: string, init: RequestInit) => {
       calls.push({ url, init });
       return new Response('{}', { status: 200 });
     }) as unknown as typeof fetch;
-    expect(makeAlerter({ ntfyTopic: 't', afterMinutes: 15 }, silentLogger, fake)).toBeNull();
-    await makeAlerter({ email: 'a@example.com', ntfyTopic: 'scorebot-x', afterMinutes: 15 }, silentLogger, fake)!('Titel', 'Tekst');
+    expect(makeAlerter({ afterMinutes: 15 }, silentLogger, fake)).toBeNull();
+    await makeAlerter({ ntfyTopic: 'scorebot-x', afterMinutes: 15 }, silentLogger, fake)!('Titel', 'Tekst');
     expect(calls[0]!.url).toBe('https://ntfy.sh/scorebot-x');
-    expect(calls[0]!.init.headers).toMatchObject({ Title: 'Titel', Email: 'a@example.com' });
+    expect(calls[0]!.init.headers).toMatchObject({ Title: 'Titel' });
     expect(calls[0]!.init.body).toBe('Tekst');
   });
 });

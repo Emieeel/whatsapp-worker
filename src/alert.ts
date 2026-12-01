@@ -1,25 +1,23 @@
 import type { Logger } from 'pino';
 
 export interface AlertConfig {
-  /** Where alerts are mailed. Without it there are no alerts. */
-  email?: string;
-  /** ntfy.sh topic used to send the mail (ntfy forwards a message to an e-mail address). */
-  ntfyTopic: string;
+  /** ntfy.sh topic for push alerts (subscribe to it in the ntfy app). Without it there are no alerts. */
+  ntfyTopic?: string;
   /** Alert when the bot has been without a WhatsApp connection this long. */
   afterMinutes: number;
 }
 
 export type AlertFn = (title: string, message: string) => Promise<void>;
 
-/** Send an e-mail through ntfy.sh (no mail account or SMTP password needed). */
+/** Push notification through ntfy.sh (no account needed; anyone who knows the topic can read it). */
 export function makeAlerter(cfg: AlertConfig, log: Logger, fetchImpl: typeof fetch = fetch): AlertFn | null {
-  const email = cfg.email;
-  if (!email) return null;
+  const topic = cfg.ntfyTopic;
+  if (!topic) return null;
   return async (title, message) => {
     try {
-      const res = await fetchImpl(`https://ntfy.sh/${encodeURIComponent(cfg.ntfyTopic)}`, {
+      const res = await fetchImpl(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
         method: 'POST',
-        headers: { Title: title, Email: email, Tags: 'robot' },
+        headers: { Title: title, Tags: 'robot', Priority: 'high' },
         body: message,
         signal: AbortSignal.timeout(15_000),
       });
