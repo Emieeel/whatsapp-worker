@@ -115,6 +115,7 @@ describe('Krillion', () => {
 
   it.each([
     ['the bot\'s own leaderboard', '🦐 *Krillion* #132\n🥇 Jan — 305\n🥈 Eva — 240'],
+    ['the bot\'s leaderboard without markup', '🦐 Krillion #135\n🥇 Jan — 440\n4. Eva — 255'],
     ['score above 700', 'Krillion #132 🦐\n750'],
     ['just talking about it', 'Krillion is leuk, doe je mee?'],
     ['only the link', 'https://krillion.io/'],

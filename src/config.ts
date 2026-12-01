@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import type { AlertConfig } from './alert.js';
 
 export interface AiConfig {
   /** Where requests go: the Anthropic API, or OpenRouter (which forwards to Claude). */
@@ -34,6 +35,7 @@ export interface AppConfig {
   /** Players who posted a score within this many days are listed under "not played yet". */
   activePlayerDays: number;
   ai: AiConfig;
+  alert: AlertConfig;
 }
 
 /** Load `.env` from the working directory if present. Real environment variables win. */
@@ -137,5 +139,11 @@ export function loadConfig(argv: string[] = process.argv.slice(2), env = process
     roastNotes: loadRoastNotes(configPath),
     activePlayerDays: Number(env.ACTIVE_PLAYER_DAYS || 14),
     ai: aiConfig(env),
+    alert: {
+      email: env.ALERT_EMAIL?.trim() || undefined,
+      // ntfy topics are public by name: default to one nobody will guess.
+      ntfyTopic: env.ALERT_NTFY_TOPIC?.trim() || `scorebot-${(groupJid ?? 'none').replace(/\D/g, '').slice(-10)}-alerts`,
+      afterMinutes: Number(env.ALERT_AFTER_MINUTES || 15),
+    },
   };
 }

@@ -10,7 +10,7 @@ import { normalizeText } from './util.js';
 // Seven prompts of at most 100 points. The emoji after the number (the "dive buddy") varies.
 // The score must be the first thing after the header, on the same or the next line, so the
 // bot's own leaderboard ("*Krillion* #132\n🥇 Name — 305") never parses as a result.
-const PATTERN = /krillion\s*#\s*(\d{1,6})[^\d\n]{0,16}?[^\S\n]*\n?[^\S\n]*(\d{1,3})(?=[^\S\n]*(?:$|pts\b|points\b|punten\b|·))/im;
+const PATTERN = /krillion\s*#\s*(\d{1,6})(?!\d)[^\d\n]{0,16}?[^\S\n]*\n?[^\S\n]*(\d{1,3})(?=[^\S\n]*(?:$|pts\b|points\b|punten\b|·))/im;
 
 export const krillion: GameParser = {
   id: 'krillion',

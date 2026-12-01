@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import cron from 'node-cron';
+import { ConnectionWatch, makeAlerter } from './alert.js';
 import { ScoreBot } from './bot.js';
 import { parseCommand } from './commands.js';
 import { loadConfig, loadDotEnv } from './config.js';
@@ -39,6 +40,7 @@ async function main(): Promise<void> {
       `To link again: stop the bot, delete everything in ${cfg.authDir}, start the bot and enter the new pairing code.`;
     log.fatal(msg);
     setInterval(() => log.fatal(msg), 6 * 3600_000);
+    // No repeated mails: the marker stays until someone relinks.
     process.on('SIGTERM', () => process.exit(0));
     process.on('SIGINT', () => process.exit(0));
     return;
@@ -46,6 +48,7 @@ async function main(): Promise<void> {
 
   const store = new Store(cfg.dbPath);
   let bot: ScoreBot | undefined;
+  let watch: ConnectionWatch | undefined;
 
   const client = new WhatsAppClient({
     authDir: cfg.authDir,
@@ -60,9 +63,20 @@ async function main(): Promise<void> {
     onFirstOpen: async () => {
       if (cfg.groupJid) await bot!.catchUp();
     },
-    onLoggedOut: () => void shutdown(EXIT_LOGGED_OUT),
+    onLoggedOut: () => {
+      void (watch?.loggedOut() ?? Promise.resolve()).finally(() => shutdown(EXIT_LOGGED_OUT));
+    },
   });
   bot = new ScoreBot(cfg, store, client, log);
+
+  const alert = makeAlerter(cfg.alert, log);
+  watch = alert
+    ? new ConnectionWatch(alert, cfg.alert.afterMinutes, () => client.isConnected(), () => client.lastProblem())
+    : undefined;
+  if (watch) {
+    log.info({ afterMinutes: cfg.alert.afterMinutes }, 'Connection alerts by e-mail are on');
+    setInterval(() => void watch!.tick(), 60_000).unref();
+  }
 
   if (!cfg.phoneNumber) log.info('WA_PHONE_NUMBER is not set; linking (if needed) uses a QR code');
 

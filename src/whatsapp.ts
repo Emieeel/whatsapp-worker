@@ -6,6 +6,7 @@ import type { Boom } from '@hapi/boom';
 import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   isJidBroadcast,
   isJidNewsletter,
   isLidUser,
@@ -49,15 +50,21 @@ export interface WhatsAppOptions {
 
 const SEND_DELAY_MS: [number, number] = [1500, 4000];
 const MAX_BACKOFF_MS = 60_000;
+/** After this many 405s in a row the link is gone: stop retrying instead of hammering WhatsApp. */
+const MAX_REJECTED = 5;
 /** While not linked: retry pairing a few times quickly, then slowly (each try pings the phone). */
 const UNLINKED_SLOW_RETRY_MS = 10 * 60_000;
 
 export class WhatsAppClient implements Messenger {
   private sock?: WASocket;
   private connected = false;
+  /** Last disconnect, for alerts: "405 Connection Failure". */
+  private problem?: string;
   private stopped = false;
   private openedOnce = false;
   private attempt = 0;
+  /** Consecutive 405 "Connection Failure" closes; WhatsApp answers this way once it dropped the link. */
+  private rejected = 0;
   private groupMeta?: GroupMetadata;
   private openWaiters: Array<() => void> = [];
   /** Serialises message handling without blocking Baileys' event loop. */
@@ -74,6 +81,14 @@ export class WhatsAppClient implements Messenger {
   async start(): Promise<void> {
     fs.mkdirSync(this.opts.authDir, { recursive: true, mode: 0o700 });
     await this.connect();
+  }
+
+  isConnected(): boolean {
+    return this.connected;
+  }
+
+  lastProblem(): string | undefined {
+    return this.problem;
   }
 
   async stop(): Promise<void> {
@@ -127,8 +142,10 @@ export class WhatsAppClient implements Messenger {
       state.creds.registered = false;
       await saveCreds();
     }
-    const { version, isLatest } = await fetchLatestBaileysVersion();
-    this.log.debug({ version: version.join('.'), isLatest }, 'Using WhatsApp Web version');
+    // Ask web.whatsapp.com for the current version: WhatsApp rejects old ones with 405.
+    let { version, isLatest } = await fetchLatestWaWebVersion();
+    if (!isLatest) ({ version, isLatest } = await fetchLatestBaileysVersion());
+    this.log.info({ version: version.join('.'), isLatest }, 'Using WhatsApp Web version');
 
     const groupJid = this.opts.groupJid;
     const sock = makeWASocket({
@@ -196,6 +213,7 @@ export class WhatsAppClient implements Messenger {
   private onOpen(sock: WASocket): void {
     this.connected = true;
     this.attempt = 0;
+    this.rejected = 0;
     this.log.info({ account: sock.user?.id }, 'Connected to WhatsApp');
     for (const resolve of this.openWaiters.splice(0)) resolve();
 
@@ -213,8 +231,10 @@ export class WhatsAppClient implements Messenger {
     this.connected = false;
     if (this.sock === sock) this.sock = undefined;
     const code = error?.output?.statusCode;
+    this.problem = `${code ?? '?'} ${error?.message ?? 'unknown'}`;
 
-    if (code === DisconnectReason.loggedOut) {
+    this.rejected = code === 405 && sock.authState.creds.account ? this.rejected + 1 : 0;
+    if (code === DisconnectReason.loggedOut || this.rejected >= MAX_REJECTED) {
       fs.writeFileSync(path.join(this.opts.authDir, LOGGED_OUT_MARKER), `${new Date().toISOString()}\n`);
       this.log.fatal(
         'WhatsApp logged this device out (unlinked on the phone, or the phone was offline for ~14 days). ' +

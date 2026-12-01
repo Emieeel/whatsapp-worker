@@ -39,6 +39,7 @@ export function testConfig(over: Partial<AppConfig> = {}): AppConfig {
     roastNotes: new Map(),
     activePlayerDays: 14,
     ai: { provider: 'anthropic', model: 'claude-haiku-5-5', dailyJoke: false, roast: true },
+    alert: { ntfyTopic: 'test', afterMinutes: 15 },
     ...over,
   };
 }
