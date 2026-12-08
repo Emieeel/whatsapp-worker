@@ -278,27 +278,33 @@ export interface HighscoreEntry extends RankedEntry {
   day: string;
 }
 
-/** Per game: each player's best score ever (the first day they reached it), ranked. */
-export function buildHighscores(rows: ScoreRow[], nameOf: NameLookup): Array<{ game: GameParser; entries: HighscoreEntry[] }> {
+/** Per game: each player's best (or, with `lowest`, worst) score ever and the first day of it, ranked. */
+export function buildHighscores(
+  rows: ScoreRow[],
+  nameOf: NameLookup,
+  lowest = false,
+): Array<{ game: GameParser; entries: HighscoreEntry[] }> {
+  const better = (a: number, b: number) => (lowest ? a < b : a > b);
   const out: Array<{ game: GameParser; entries: HighscoreEntry[] }> = [];
   for (const game of GAMES) {
     const best = new Map<string, ScoreRow>();
     for (const r of rows) {
       if (r.game !== game.id) continue;
       const cur = best.get(r.player_jid);
-      if (!cur || r.score > cur.score || (r.score === cur.score && r.game_day < cur.game_day)) best.set(r.player_jid, r);
+      if (!cur || better(r.score, cur.score) || (r.score === cur.score && r.game_day < cur.game_day)) best.set(r.player_jid, r);
     }
     if (best.size === 0) continue;
+    const sign = lowest ? -1 : 1; // rankEntries ranks high to low
     out.push({
       game,
       entries: rankEntries(
         [...best.values()].map((r) => ({
           playerJid: r.player_jid,
           name: nameOf(r.player_jid, r.display_name),
-          value: r.score,
+          value: sign * r.score,
           day: r.game_day,
         })),
-      ),
+      ).map((e) => ({ ...e, value: sign * e.value })),
     });
   }
   return out;
@@ -306,14 +312,17 @@ export function buildHighscores(rows: ScoreRow[], nameOf: NameLookup): Array<{ g
 
 const shortDate = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 
-export function formatHighscores(games: Array<{ game: GameParser; entries: HighscoreEntry[] }>): string {
-  const lines = ['🏅 *Highscores*'];
+const LOW_MEDALS = ['💩', '🤡', '🥴'];
+
+export function formatHighscores(games: Array<{ game: GameParser; entries: HighscoreEntry[] }>, lowest = false): string {
+  const lines = [lowest ? '💩 *Lowscores*' : '🏅 *Highscores*'];
+  const badge = (rank: number) => (lowest ? (LOW_MEDALS[rank - 1] ?? `${rank}.`) : medal(rank));
   if (games.length === 0) lines.push('', 'Nog geen scores. 🦗');
   for (const g of games) {
     lines.push('', `${g.game.emoji} *${g.game.name}*`);
     for (const e of g.entries) {
       const date = shortDate.format(new Date(`${e.day}T12:00:00Z`)).replace('.', '');
-      lines.push(`${medal(e.rank)} ${e.name} — ${e.value} (${date})`);
+      lines.push(`${badge(e.rank)} ${e.name} — ${e.value} (${date})`);
     }
   }
   return lines.join('\n');

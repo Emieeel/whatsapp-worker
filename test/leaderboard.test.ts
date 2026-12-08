@@ -173,3 +173,28 @@ describe('highscores', () => {
     );
   });
 });
+
+describe('lowscores', () => {
+  it("lists everyone's worst score per game, lowest first with a poop", () => {
+    const store = new Store(':memory:');
+    play(store, ANNA, 'Anna', '2026-10-20', 4000, 600);
+    play(store, ANNA, 'Anna', '2026-11-03', 1200, 990);
+    play(store, BOB, 'Bob', '2026-11-04', 2500, 700);
+    play(store, CARLA, 'Carla', '2026-11-05', 3100);
+    const rows = store.scoresBetween('0000-01-01', '9999-12-31');
+    expect(formatHighscores(buildHighscores(rows, makeNameLookup(new Map(), store.players()), true), true)).toBe(
+      [
+        '💩 *Lowscores*',
+        '',
+        '📍 *Polderprikker*',
+        '💩 Anna — 1200 (3 nov)',
+        '🤡 Bob — 2500 (4 nov)',
+        '🥴 Carla — 3100 (5 nov)',
+        '',
+        '🗺️ *MapTap*',
+        '💩 Anna — 600 (20 okt)',
+        '🤡 Bob — 700 (4 nov)',
+      ].join('\n'),
+    );
+  });
+});

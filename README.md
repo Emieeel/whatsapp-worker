@@ -5,7 +5,7 @@ leaderboard every evening at 22:00 (Europe/Amsterdam), with a weekly summary on 
 
 - Logs in as a *linked device* of a separate WhatsApp account (Baileys 7, no browser).
 - Reads only the configured group and stores only score messages (SQLite).
-- Commands in the group: `!stand` (today), `!week` (this week), `!weken` (last 6 weeks), `!highscore` (everyone's best score per game),
+- Commands in the group: `!stand` (today), `!week` (this week), `!weken` (last 6 weeks), `!highscore` and `!lowscore` (everyone's best and worst score per game),
   `!roast [name]` (needs an Anthropic API key) and `!help`. It reacts to nothing else.
 - Bot messages are in Dutch; code, logs and the CLI are in English.
 

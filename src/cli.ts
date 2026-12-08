@@ -21,6 +21,7 @@ const USAGE = `Usage: cli <command>
   week [YYYY-MM-DD]    week summary up to that day (default: today)
   weken [YYYY-MM-DD]   overview of the last weeks (the !weken command)
   highscore            everyone's best score per game (the !highscore command)
+  lowscore             everyone's worst score per game (the !lowscore command)
   roast [who] [--as name] [--times n]
                        roast someone or something (SHOW_PROMPT=1 also prints the prompt)
   players              known players and their ids (for aliases in config.json)
@@ -90,6 +91,8 @@ async function main(): Promise<void> {
       console.log(formatWeekly(bot.weekly(day), { final: false }));
     } else if (command === 'highscore') {
       console.log(formatHighscores(bot.highscores()));
+    } else if (command === 'lowscore') {
+      console.log(formatHighscores(bot.highscores(true), true));
     } else if (command === 'weken') {
       console.log(formatOverview(bot.overview(day)));
     } else if (command === 'roast') {

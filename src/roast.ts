@@ -161,6 +161,34 @@ export interface RoastContext {
   topic?: string;
   /** Earlier roasts of the same target, as sent back by the model (with tokens). */
   recent?: string[];
+  /** All scores ever, for all-time records (best and worst). */
+  allTime?: ScoreRow[];
+}
+
+const dayLabel = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+
+/** "- MapTap: worst ever 523 (12 Nov, the lowest anyone in the group ever scored), best ever 990 (...)" */
+function allTimeLines(all: ScoreRow[], target: Candidate, t: string): string[] {
+  const lines: string[] = [];
+  for (const game of GAMES) {
+    const rows = all.filter((r) => r.game === game.id);
+    const own = rows.filter((r) => r.player_jid === target.jid);
+    if (own.length === 0) continue;
+    const pick = (xs: ScoreRow[], lowest: boolean) =>
+      xs.reduce((a, b) => ((lowest ? b.score < a.score : b.score > a.score) ? b : a));
+    const describe = (lowest: boolean) => {
+      const mine = pick(own, lowest);
+      const group = pick(rows, lowest).score;
+      const others = new Set(rows.filter((r) => (lowest ? r.score < mine.score : r.score > mine.score)).map((r) => r.player_jid));
+      const record =
+        mine.score === group
+          ? `the ${lowest ? 'lowest' : 'highest'} anyone in the group ever scored`
+          : `${others.size} ${others.size === 1 ? 'player has' : 'players have'} ${lowest ? 'scored lower' : 'scored higher'}`;
+      return `${mine.score} (${dayLabel.format(new Date(`${mine.game_day}T12:00:00Z`))}, ${record})`;
+    };
+    lines.push(`- ${game.name}: worst ever ${describe(true)}; best ever ${describe(false)}`);
+  }
+  return lines.length > 0 ? [`All-time records of ${t}:`, ...lines] : [];
 }
 
 function recentLines(recent: string[] | undefined): string[] {
@@ -232,6 +260,7 @@ export function buildRoastPrompt(rows: ScoreRow[], target: Candidate, pseudo: Ps
   if (notes.length > 0) {
     lines.push(`Running joke in the group about ${t} (only use it if it makes the roast funnier):`, ...notes.map((n) => `- ${n}`));
   }
+  if (ctx.allTime) lines.push(...allTimeLines(ctx.allTime, target, t));
   if (ctx.topic) lines.push(`The requester wants the roast to be about: ${pseudonymizeText(ctx.topic, [target], pseudo)}`);
   lines.push(...recentLines(ctx.recent));
   return lines.join('\n');

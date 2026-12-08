@@ -100,3 +100,18 @@ describe('resolveRoastTarget', () => {
     );
   });
 });
+
+describe('all-time records in the roast prompt', () => {
+  it('mentions worst and best ever, and whether they are group records', () => {
+    const store = new Store(':memory:');
+    const at = (d: number) => cet(`2026-11-0${d}T12:00:00`);
+    ingestMessage(store, message({ text: POLDER(150, 812), playerJid: '111@lid', pushName: 'Jan', timestamp: at(1) }), 'Europe/Amsterdam');
+    ingestMessage(store, message({ text: POLDER(151, 4900), playerJid: '111@lid', pushName: 'Jan', timestamp: at(2) }), 'Europe/Amsterdam');
+    ingestMessage(store, message({ text: POLDER(151, 4950), playerJid: '222@lid', pushName: 'Joris', timestamp: at(2) }), 'Europe/Amsterdam');
+    const all = store.scoresBetween('0000-01-01', '9999-12-31');
+    const prompt = buildRoastPrompt(all, players[0]!, new Pseudonyms(), { today: '2026-11-06', timeZone: 'Europe/Amsterdam', allTime: all });
+    expect(prompt).toContain(
+      'All-time records of {p1}:\n- Polderprikker: worst ever 812 (1 Nov, the lowest anyone in the group ever scored); best ever 4900 (2 Nov, 1 player has scored higher)',
+    );
+  });
+});

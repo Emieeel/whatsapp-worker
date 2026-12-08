@@ -37,6 +37,7 @@ describe('commands', () => {
     expect(parseCommand('!weken')).toEqual({ command: 'overview' });
     expect(parseCommand('!highscore')).toEqual({ command: 'highscore' });
     expect(parseCommand('!Highscores')).toEqual({ command: 'highscore' });
+    expect(parseCommand('!lowscore')).toEqual({ command: 'lowscore' });
     expect(parseCommand('!help')).toEqual({ command: 'help' });
     expect(parseCommand('!roast')).toEqual({ command: 'roast' });
     expect(parseCommand('!roast jan')).toEqual({ command: 'roast', arg: 'jan' });
@@ -62,7 +63,7 @@ describe('commands', () => {
     await without.bot.handleGroupMessage(message({ text: '!help', timestamp: at('15:00:00') }));
     expect(without.messenger.sent[0]).not.toContain('!roast');
     expect(without.messenger.sent[0]).toContain('Plak je 📍 Polderprikker, 🗺️ MapTap, 🕰️ TimeGuessr of 🦐 Krillion-resultaat');
-    expect(without.messenger.sent[0]!.split('\n').length).toBeLessThanOrEqual(10);
+    expect(without.messenger.sent[0]!.split('\n').length).toBeLessThanOrEqual(12);
 
     const withAi = setup('2026-11-06T15:00:00', { ask: async () => 'x' });
     await withAi.bot.handleGroupMessage(message({ text: '!help', timestamp: at('15:00:00') }));
