@@ -114,6 +114,19 @@ describe('games that switch at midnight UTC', () => {
   });
 });
 
+describe('ignored scores', () => {
+  it('removes one score and keeps it out on later imports, without touching others', () => {
+    const store = new Store(':memory:');
+    const krill = (n: number, score: number) => `Krillion #${n} 🦐\n${score}`;
+    const first = message({ text: krill(133, 80), timestamp: cet('2026-11-25T08:00:00') });
+    ingestMessage(store, first, TZ);
+    ingestMessage(store, message({ text: krill(133, 230), playerJid: '1002@lid', pushName: 'Bob', timestamp: cet('2026-11-25T09:00:00') }), TZ);
+    expect(store.ignoreScore('krillion', '2026-11-25', '1001@lid', 'first try')).toBe(1);
+    expect(ingestMessage(store, { ...first, id: 'IMPORTED-AGAIN' }, TZ)[0]?.outcome).toBe('excluded');
+    expect(store.scoresForDay('2026-11-25').map((r) => [r.player_jid, r.score])).toEqual([['1002@lid', 230]]);
+  });
+});
+
 describe('Store', () => {
   it('tracks scheduled posts', () => {
     const store = new Store(':memory:');

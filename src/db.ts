@@ -46,8 +46,9 @@ export interface PlayerRow {
  * - `replaced`: an earlier-timestamped message arrived late and now counts instead
  * - `duplicate`: this message was already stored
  * - `ignored`: the player already has an earlier score for this game today
+ * - `excluded`: this player/game/day is on the ignored list
  */
-export type InsertOutcome = 'inserted' | 'replaced' | 'duplicate' | 'ignored';
+export type InsertOutcome = 'inserted' | 'replaced' | 'duplicate' | 'ignored' | 'excluded';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS scores (
@@ -83,6 +84,16 @@ CREATE TABLE IF NOT EXISTS members (
   updated_at INTEGER NOT NULL
 );
 
+-- Scores that must never count (removed by hand, e.g. a first try that was a mistake).
+-- Kept so a later import does not bring them back.
+CREATE TABLE IF NOT EXISTS ignored_scores (
+  game       TEXT NOT NULL,
+  game_day   TEXT NOT NULL,
+  player_jid TEXT NOT NULL,
+  reason     TEXT,
+  PRIMARY KEY (game, game_day, player_jid)
+);
+
 -- Which scheduled posts went out, so a restart never posts twice.
 CREATE TABLE IF NOT EXISTS posts (
   kind    TEXT    NOT NULL,
@@ -105,6 +116,11 @@ export class Store {
     this.db.exec(SCHEMA);
 
     this.stmts = {
+      isIgnored: this.db.prepare<[string, string, string], { one: number }>(
+        'SELECT 1 AS one FROM ignored_scores WHERE game = ? AND game_day = ? AND player_jid = ?',
+      ),
+      addIgnored: this.db.prepare('INSERT OR REPLACE INTO ignored_scores (game, game_day, player_jid, reason) VALUES (?, ?, ?, ?)'),
+      deleteKey: this.db.prepare('DELETE FROM scores WHERE game = ? AND game_day = ? AND player_jid = ?'),
       byMessage: this.db.prepare<[string, string], { id: number }>(
         'SELECT id FROM scores WHERE message_id = ? AND game = ?',
       ),
@@ -155,6 +171,7 @@ export class Store {
   insertScore(rec: ScoreRecord): InsertOutcome {
     const params = { ...rec, puzzle: rec.puzzle ?? null };
     return this.db.transaction((): InsertOutcome => {
+      if (this.stmts.isIgnored.get(rec.game, rec.gameDay, rec.playerJid)) return 'excluded';
       if (this.stmts.byMessage.get(rec.messageId, rec.game)) return 'duplicate';
       const existing = this.stmts.byKey.get(rec.game, rec.gameDay, rec.playerJid);
       if (!existing) {
@@ -166,6 +183,14 @@ export class Store {
         return 'replaced';
       }
       return 'ignored';
+    })();
+  }
+
+  /** Remove a score and make sure it never comes back (live or via import). Returns rows deleted. */
+  ignoreScore(game: string, gameDay: string, playerJid: string, reason?: string): number {
+    return this.db.transaction(() => {
+      this.stmts.addIgnored.run(game, gameDay, playerJid, reason ?? null);
+      return this.stmts.deleteKey.run(game, gameDay, playerJid).changes;
     })();
   }
 

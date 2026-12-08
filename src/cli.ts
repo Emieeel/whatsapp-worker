@@ -11,10 +11,11 @@ import fs from 'node:fs';
 import { ScoreBot, type Messenger } from './bot.js';
 import { loadConfig, loadDotEnv, normalizeIdForAlias } from './config.js';
 import { Store } from './db.js';
-import { parseScores } from './games/index.js';
+import { GAMES, parseScores } from './games/index.js';
 import { importExport } from './import.js';
 import { formatDaily, formatHighscores, formatOverview, formatWeekly } from './leaderboard.js';
 import { createLogger } from './logger.js';
+import { makeNameLookup } from './names.js';
 
 const USAGE = `Usage: cli <command>
   stand [YYYY-MM-DD]   standings for a day (default: today)
@@ -32,6 +33,8 @@ const USAGE = `Usage: cli <command>
                        without --apply it only shows what would be imported;
                        --you names the exporter (their messages show up as "You")
   parse                read a game result from stdin and show what would be stored
+  ignore <name> <game> <YYYY-MM-DD> [reason]
+                       remove one score for good (also on later imports)
   backup <file>        consistent copy of the database (safe while the bot runs)`;
 
 const offline: Messenger = {
@@ -94,6 +97,17 @@ async function main(): Promise<void> {
       console.log(formatWeekly(bot.weekly(day), { final: false }));
     } else if (command === 'highscore') {
       console.log(formatHighscores(bot.highscores()));
+    } else if (command === 'ignore') {
+      // ignore <name> <game> <YYYY-MM-DD> [reason...]
+      const [who, gameId, day, ...why] = process.argv.slice(3);
+      const game = GAMES.find((g) => g.id === gameId);
+      const nameOf = makeNameLookup(cfg.aliases, store.players());
+      const player = store.players().find((p) => nameOf(p.jid).toLocaleLowerCase('nl') === who?.toLocaleLowerCase('nl'));
+      if (!player || !game || !/^\d{4}-\d{2}-\d{2}$/.test(day ?? '')) {
+        throw new Error(`usage: ignore <name> <${GAMES.map((g) => g.id).join('|')}> <YYYY-MM-DD> [reason]`);
+      }
+      const removed = store.ignoreScore(game.id, day!, player.jid, why.join(' ') || undefined);
+      console.log(`${nameOf(player.jid)} ${game.name} ${day}: ${removed} score removed, will be ignored from now on`);
     } else if (command === 'grafiek') {
       // grafiek <out.png> [name] [game]
       const [out, ...rest] = process.argv.slice(3);
