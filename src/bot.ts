@@ -1,5 +1,6 @@
 import type { Logger } from 'pino';
 import { makeAsk, Pseudonyms, type AskFn } from './ai.js';
+import { chartFrom, chartPanels, chartSvg, renderPng } from './chart.js';
 import { helpText, parseCommand, type Command } from './commands.js';
 import { normalizeIdForAlias, type AppConfig } from './config.js';
 import type { Store } from './db.js';
@@ -20,6 +21,7 @@ import { makeNameLookup } from './names.js';
 import {
   buildBotPrompt,
   buildOtherPrompt,
+  findPlayers,
   buildRoastPrompt,
   generateBotRoast,
   generateOtherRoast,
@@ -37,6 +39,8 @@ import { addDays, dayKey, formatDayMonth, isSunday, minutesOfDay, weekStart } fr
 /** What the bot needs from the chat transport. Implemented by WhatsAppClient (and fakes in tests). */
 export interface Messenger {
   send(text: string): Promise<void>;
+  /** Send a PNG with a caption. */
+  sendImage(png: Buffer, caption: string): Promise<void>;
   /** All known ids (LID and phone JID) of current group members, or null if unknown. */
   memberIds(): Promise<Set<string> | null>;
 }
@@ -54,6 +58,9 @@ const COMMAND_MAX_AGE_S = 120;
 const COMMAND_COOLDOWN_MS = 30_000;
 /** !roast is the fun one: a shorter cooldown, so a quick second request is not silently dropped. */
 const ROAST_COOLDOWN_MS = 10_000;
+const CHART_COOLDOWN_MS = 15_000;
+/** A chart shows at most this many days. */
+const CHART_DAYS = 90;
 /** Earlier roasts per target that are shown to the model, so it does not repeat itself. */
 const ROAST_MEMORY = 3;
 /** Number of calendar weeks in the !weken overview. */
@@ -115,7 +122,7 @@ export class ScoreBot {
       return;
     }
     const last = this.lastAnswered.get(command) ?? 0;
-    const cooldown = command === 'roast' ? ROAST_COOLDOWN_MS : COMMAND_COOLDOWN_MS;
+    const cooldown = command === 'roast' ? ROAST_COOLDOWN_MS : command === 'chart' ? CHART_COOLDOWN_MS : COMMAND_COOLDOWN_MS;
     if (this.now().getTime() - last < cooldown) {
       this.log.debug({ command }, 'Command on cooldown');
       return;
@@ -130,7 +137,18 @@ export class ScoreBot {
     else if (command === 'overview') text = formatOverview(this.overview(day));
     else if (command === 'highscore') text = formatHighscores(this.highscores());
     else if (command === 'lowscore') text = formatHighscores(this.highscores(true), true);
-    else if (command === 'roast') {
+    else if (command === 'chart') {
+      const chart = await this.chart(arg, { jid: msg.playerJid, pushName: msg.pushName });
+      text = null;
+      if ('error' in chart) text = chart.error;
+      else {
+        try {
+          await this.messenger.sendImage(chart.png, chart.caption);
+        } catch (err) {
+          this.log.error({ err: (err as Error).message }, 'Failed to send chart');
+        }
+      }
+    } else if (command === 'roast') {
       text = await this.roast(arg, { requester: { jid: msg.playerJid, pushName: msg.pushName, phoneJid: msg.phoneJid } });
     }
     else text = helpText(this.cfg.leaderboardTime, { roast: this.roastAvailable });
@@ -145,6 +163,52 @@ export class ScoreBot {
   weekly(day: string) {
     const from = weekStart(day);
     return buildWeekly(this.store.scoresBetween(from, day), from, day, this.nameLookup());
+  }
+
+  /**
+   * `!grafiek [name] [game]`: a PNG of one player's scores (default: the requester; all games
+   * unless one is named). Returns the image, or a short error text to send instead.
+   */
+  async chart(
+    query: string | undefined,
+    requester?: { jid: string; pushName?: string },
+  ): Promise<{ png: Buffer; caption: string } | { error: string }> {
+    const nameOf = this.nameLookup();
+    const words = (query ?? '').trim().split(/\s+/).filter(Boolean);
+    const gameWord = (w: string) => {
+      const q = w.toLocaleLowerCase('nl');
+      return q.length >= 3 ? GAMES.find((g) => g.id.startsWith(q) || g.name.toLocaleLowerCase('nl').startsWith(q)) : undefined;
+    };
+    const games = words.map(gameWord).filter((g): g is (typeof GAMES)[number] => g !== undefined);
+    const who = words.filter((w) => !gameWord(w)).join(' ');
+
+    const candidates: Candidate[] = this.store.players().map((p) => ({
+      jid: p.jid,
+      name: nameOf(p.jid),
+      phoneJid: p.phone_jid ?? undefined,
+      altNames: [p.name],
+    }));
+    let player: Candidate | undefined;
+    if (!who || ['mij', 'me', 'ik'].includes(who.toLocaleLowerCase('nl'))) {
+      if (requester) player = candidates.find((c) => c.jid === requester.jid) ?? { jid: requester.jid, name: nameOf(requester.jid, requester.pushName) };
+    } else {
+      const matches = findPlayers(who, candidates);
+      if (matches.length > 1) return { error: `🤔 Wie bedoel je: ${matches.map((m) => m.name).join(' of ')}?` };
+      player = matches[0];
+      if (!player) return { error: `🤔 Wie is ${who.slice(0, 30)}?` };
+    }
+    if (!player) return { error: '🤔 Voor wie?' };
+
+    const to = this.today();
+    const rows = this.store.scoresBetween('0000-01-01', to);
+    const from = chartFrom(rows, player.jid, to, CHART_DAYS);
+    const played = (g: (typeof GAMES)[number]) => rows.some((r) => r.player_jid === player!.jid && r.game === g.id && r.game_day >= from);
+    const shown = (games.length > 0 ? games : GAMES).filter(played);
+    if (shown.length === 0) return { error: `📉 ${player.name} heeft nog geen scores${games.length ? ` voor ${games.map((g) => g.name).join(' en ')}` : ''}.` };
+
+    const title = `${player.name} · ${shown.length === 1 ? shown[0]!.name : 'alle spellen'}`;
+    const png = await renderPng(chartSvg({ title, from, to, panels: chartPanels(rows, player.jid, shown, from, to), connectGaps: true }));
+    return { png, caption: `📈 ${title}` };
   }
 
   highscores(lowest = false) {

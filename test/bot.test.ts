@@ -7,6 +7,10 @@ import { cet, MAPTAP, message, POLDER, silentLogger, testConfig } from './helper
 
 class FakeMessenger implements Messenger {
   sent: string[] = [];
+  images: Array<{ png: Buffer; caption: string }> = [];
+  async sendImage(png: Buffer, caption: string) {
+    this.images.push({ png, caption });
+  }
   members: Set<string> | null = null;
   async send(text: string) {
     this.sent.push(text);
@@ -38,6 +42,7 @@ describe('commands', () => {
     expect(parseCommand('!highscore')).toEqual({ command: 'highscore' });
     expect(parseCommand('!Highscores')).toEqual({ command: 'highscore' });
     expect(parseCommand('!lowscore')).toEqual({ command: 'lowscore' });
+    expect(parseCommand('!grafiek bob maptap')).toEqual({ command: 'chart', arg: 'bob maptap' });
     expect(parseCommand('!help')).toEqual({ command: 'help' });
     expect(parseCommand('!roast')).toEqual({ command: 'roast' });
     expect(parseCommand('!roast jan')).toEqual({ command: 'roast', arg: 'jan' });
@@ -218,6 +223,24 @@ describe('!roast', () => {
     const { bot, messenger } = await withPlayers(null);
     await bot.handleGroupMessage(message({ text: '!roast bob', timestamp: at('15:00:00') }));
     expect(messenger.sent).toHaveLength(0);
+  });
+});
+
+describe('!grafiek', () => {
+  it('sends a PNG chart for the requester, a named player and a named game', async () => {
+    const ctx = setup('2026-11-06T15:00:00');
+    await ctx.bot.handleGroupMessage(message({ text: POLDER(157, 4000), timestamp: cet('2026-11-05T09:00:00') }));
+    await ctx.bot.handleGroupMessage(message({ text: POLDER(158, 4478), timestamp: at('09:00:00') }));
+    await ctx.bot.handleGroupMessage(message({ text: MAPTAP('November 6', 610), playerJid: '1002@lid', pushName: 'Bob Jansen', timestamp: at('09:30:00') }));
+    await ctx.bot.handleGroupMessage(message({ text: '!grafiek', timestamp: at('15:00:00') }));
+    expect(ctx.messenger.images[0]!.caption).toBe('📈 Anna · Polderprikker');
+    expect(ctx.messenger.images[0]!.png.subarray(1, 4).toString()).toBe('PNG');
+    ctx.setNow('2026-11-06T15:00:20');
+    await ctx.bot.handleGroupMessage(message({ text: '!grafiek bob map', timestamp: at('15:00:20') }));
+    expect(ctx.messenger.images[1]!.caption).toBe('📈 Bob · MapTap');
+    ctx.setNow('2026-11-06T15:00:40');
+    await ctx.bot.handleGroupMessage(message({ text: '!grafiek bob polder', timestamp: at('15:00:40') }));
+    expect(ctx.messenger.sent).toEqual(['📉 Bob heeft nog geen scores voor Polderprikker.']);
   });
 });
 

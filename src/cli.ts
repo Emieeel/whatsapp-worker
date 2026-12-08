@@ -22,6 +22,8 @@ const USAGE = `Usage: cli <command>
   weken [YYYY-MM-DD]   overview of the last weeks (the !weken command)
   highscore            everyone's best score per game (the !highscore command)
   lowscore             everyone's worst score per game (the !lowscore command)
+  grafiek <out.png> [name] [game]
+                       chart of a player's scores (the !grafiek command)
   roast [who] [--as name] [--times n]
                        roast someone or something (SHOW_PROMPT=1 also prints the prompt)
   players              known players and their ids (for aliases in config.json)
@@ -34,6 +36,7 @@ const USAGE = `Usage: cli <command>
 
 const offline: Messenger = {
   send: async (text) => console.log(text),
+  sendImage: async (_png, caption) => console.log(caption),
   memberIds: async () => null,
 };
 
@@ -91,6 +94,16 @@ async function main(): Promise<void> {
       console.log(formatWeekly(bot.weekly(day), { final: false }));
     } else if (command === 'highscore') {
       console.log(formatHighscores(bot.highscores()));
+    } else if (command === 'grafiek') {
+      // grafiek <out.png> [name] [game]
+      const [out, ...rest] = process.argv.slice(3);
+      if (!out) throw new Error('grafiek needs an output file');
+      const result = await bot.chart(rest.join(' ') || undefined);
+      if ('error' in result) console.log(result.error);
+      else {
+        fs.writeFileSync(out, result.png);
+        console.log(`${result.caption} -> ${out}`);
+      }
     } else if (command === 'lowscore') {
       console.log(formatHighscores(bot.highscores(true), true));
     } else if (command === 'weken') {

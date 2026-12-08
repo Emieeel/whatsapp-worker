@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import NodeCache from '@cacheable/node-cache';
@@ -99,6 +100,23 @@ export class WhatsAppClient implements Messenger {
 
   // -------------------------------------------------------------------------
   // Messenger
+
+  async sendImage(png: Buffer, caption: string): Promise<void> {
+    const jid = this.opts.groupJid;
+    if (!jid) throw new Error('WA_GROUP_JID is not set');
+    if (this.opts.dryRun) {
+      const file = path.join(os.tmpdir(), `scorebot-chart-${Date.now()}.png`);
+      fs.writeFileSync(file, png);
+      process.stdout.write(`\n----- [dry-run] image to ${jid}: ${file} -----\n${caption}\n----------\n\n`);
+      return;
+    }
+    await this.waitUntilOpen(10 * 60_000);
+    const [min, max] = SEND_DELAY_MS;
+    await sleep(min + Math.random() * (max - min));
+    if (!this.sock || !this.connected) throw new Error('Not connected to WhatsApp');
+    await this.sock.sendMessage(jid, { image: png, caption, mimetype: 'image/png' });
+    this.log.info({ bytes: png.length }, 'Image sent');
+  }
 
   async send(text: string): Promise<void> {
     const jid = this.opts.groupJid;

@@ -1,6 +1,6 @@
 import { GAMES } from './games/index.js';
 
-export type Command = 'stand' | 'week' | 'overview' | 'highscore' | 'lowscore' | 'roast' | 'help';
+export type Command = 'stand' | 'week' | 'overview' | 'highscore' | 'lowscore' | 'chart' | 'roast' | 'help';
 
 export interface ParsedCommand {
   command: Command;
@@ -18,6 +18,7 @@ const KEYWORDS: Record<string, Command> = {
   lowscore: 'lowscore',
   lowscores: 'lowscore',
   roast: 'roast',
+  grafiek: 'chart',
   help: 'help',
 };
 
@@ -28,7 +29,7 @@ export function parseCommand(text: string): ParsedCommand | null {
   const command = KEYWORDS[m[1]!.toLowerCase()];
   if (!command) return null;
   const arg = m[2]?.trim();
-  if (arg && command !== 'roast') return null;
+  if (arg && command !== 'roast' && command !== 'chart') return null;
   return arg ? { command, arg } : { command };
 }
 
@@ -48,6 +49,7 @@ export function helpText(leaderboardTime: { hour: number; minute: number }, opts
     '*!weken* – de afgelopen weken',
     '*!highscore* – ieders beste score per spel',
     '*!lowscore* – ieders slechtste score per spel 💩',
+    '*!grafiek* [naam] [spel] – grafiek van je scores',
     ...(opts.roast ? ['*!roast* [naam/iets] – roast iemand of iets (zonder naam: willekeurig)'] : []),
     '*!help* – dit bericht',
     '',
