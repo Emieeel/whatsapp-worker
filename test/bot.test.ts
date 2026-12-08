@@ -251,6 +251,20 @@ describe('!grafiek', () => {
   });
 });
 
+describe('cooldown', () => {
+  it('blocks the same request twice in a row, but not a different one', async () => {
+    const ctx = setup('2026-11-06T15:00:00');
+    await ctx.bot.handleGroupMessage(message({ text: POLDER(158, 4478), timestamp: at('09:00:00') }));
+    await ctx.bot.handleGroupMessage(message({ text: '!grafiek iedereen polder', timestamp: at('15:00:00') }));
+    await ctx.bot.handleGroupMessage(message({ text: '!grafiek iedereen polder', timestamp: at('15:00:00') }));
+    await ctx.bot.handleGroupMessage(message({ text: '!grafiek iedereen', timestamp: at('15:00:00') }));
+    expect(ctx.messenger.images.map((i) => i.caption)).toEqual([
+      '📈 Iedereen · Polderprikker',
+      '📈 Iedereen · alle spellen (*gemiddelde laatste 7 dagen*)',
+    ]);
+  });
+});
+
 describe('scheduled posts', () => {
   it('posts the daily leaderboard once', async () => {
     const { bot, messenger } = setup('2026-11-06T22:00:00');

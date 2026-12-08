@@ -67,7 +67,8 @@ const ROAST_MEMORY = 3;
 const OVERVIEW_WEEKS = 6;
 
 export class ScoreBot {
-  private readonly lastAnswered = new Map<Command, number>();
+  /** Cooldown per request (command + argument), so different requests are not blocked by each other. */
+  private readonly lastAnswered = new Map<string, number>();
   /** Per roast target: recent roasts (with tokens) and the last running joke used. Lost on restart. */
   private readonly roastMemory = new Map<string, { recent: string[]; lastNote?: string }>();
   private readonly now: () => Date;
@@ -121,13 +122,14 @@ export class ScoreBot {
       this.log.info('Ignoring !roast: set ANTHROPIC_API_KEY (and keep ENABLE_ROAST on) to use it');
       return;
     }
-    const last = this.lastAnswered.get(command) ?? 0;
+    const cooldownKey = `${command} ${(arg ?? '').trim().toLocaleLowerCase('nl')}`;
+    const last = this.lastAnswered.get(cooldownKey) ?? 0;
     const cooldown = command === 'roast' ? ROAST_COOLDOWN_MS : command === 'chart' ? CHART_COOLDOWN_MS : COMMAND_COOLDOWN_MS;
     if (this.now().getTime() - last < cooldown) {
       this.log.debug({ command }, 'Command on cooldown');
       return;
     }
-    this.lastAnswered.set(command, this.now().getTime());
+    this.lastAnswered.set(cooldownKey, this.now().getTime());
     this.log.info({ command }, 'Answering command');
 
     const day = this.today();
