@@ -298,7 +298,8 @@ export function compareChartSvg(spec: CompareSpec): string {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}" font-family="DejaVu Sans, sans-serif">`,
     `<rect width="100%" height="100%" fill="${COLORS.background}"/>`,
     `<text x="${MARGIN.left}" y="32" font-size="24" font-weight="bold" fill="${COLORS.text}">${esc(spec.title)}</text>`,
-    `<text x="${WIDTH - MARGIN.right}" y="32" font-size="15" text-anchor="end" fill="${COLORS.muted}">${esc(spec.subtitle ? `${spec.subtitle} · ` : '')}${dayLabel(from)} – ${dayLabel(spec.to)}</text>`,
+    `<text x="${WIDTH - MARGIN.right}" y="32" font-size="15" text-anchor="end" fill="${COLORS.muted}">` +
+      `${spec.subtitle ? `<tspan font-weight="bold" fill="${COLORS.text}">${esc(spec.subtitle)}</tspan> · ` : ''}${dayLabel(from)} – ${dayLabel(spec.to)}</text>`,
   ];
   spec.panels.forEach((p, i) => parts.push(comparePanelSvg(p, spec, TITLE_HEIGHT + i * (PANEL_HEIGHT + 16))));
   parts.push('</svg>');

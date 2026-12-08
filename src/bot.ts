@@ -263,7 +263,7 @@ export class ScoreBot {
         return { game, from, series: compareSeries(rows, game, players, from, to, 7) };
       }),
     });
-    return { png: await renderPng(svg), caption: '📈 Iedereen · alle spellen (gemiddelde van 7 dagen)' };
+    return { png: await renderPng(svg), caption: '📈 Iedereen · alle spellen (*gemiddelde van 7 dagen*)' };
   }
 
   highscores(lowest = false) {
