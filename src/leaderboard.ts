@@ -269,3 +269,52 @@ export function formatOverview(o: Overview): string {
   for (const g of o.averages) lines.push(`${g.game.emoji} ${g.entries.map((e) => `${e.name} ${e.value}`).join(' · ')}`);
   return lines.join('\n');
 }
+
+// ---------------------------------------------------------------------------
+// Highscores
+
+export interface HighscoreEntry extends RankedEntry {
+  /** Day the score was first reached. */
+  day: string;
+}
+
+/** Per game: each player's best score ever (the first day they reached it), ranked. */
+export function buildHighscores(rows: ScoreRow[], nameOf: NameLookup): Array<{ game: GameParser; entries: HighscoreEntry[] }> {
+  const out: Array<{ game: GameParser; entries: HighscoreEntry[] }> = [];
+  for (const game of GAMES) {
+    const best = new Map<string, ScoreRow>();
+    for (const r of rows) {
+      if (r.game !== game.id) continue;
+      const cur = best.get(r.player_jid);
+      if (!cur || r.score > cur.score || (r.score === cur.score && r.game_day < cur.game_day)) best.set(r.player_jid, r);
+    }
+    if (best.size === 0) continue;
+    out.push({
+      game,
+      entries: rankEntries(
+        [...best.values()].map((r) => ({
+          playerJid: r.player_jid,
+          name: nameOf(r.player_jid, r.display_name),
+          value: r.score,
+          day: r.game_day,
+        })),
+      ),
+    });
+  }
+  return out;
+}
+
+const shortDate = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+
+export function formatHighscores(games: Array<{ game: GameParser; entries: HighscoreEntry[] }>): string {
+  const lines = ['🏅 *Highscores*'];
+  if (games.length === 0) lines.push('', 'Nog geen scores. 🦗');
+  for (const g of games) {
+    lines.push('', `${g.game.emoji} *${g.game.name}*`);
+    for (const e of g.entries) {
+      const date = shortDate.format(new Date(`${e.day}T12:00:00Z`)).replace('.', '');
+      lines.push(`${medal(e.rank)} ${e.name} — ${e.value} (${date})`);
+    }
+  }
+  return lines.join('\n');
+}

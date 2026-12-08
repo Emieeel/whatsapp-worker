@@ -7,9 +7,11 @@ import { GAMES } from './games/index.js';
 import { generateJoke } from './joke.js';
 import {
   buildDaily,
+  buildHighscores,
   buildOverview,
   buildWeekly,
   formatDaily,
+  formatHighscores,
   formatOverview,
   formatWeekly,
   type DailyStandings,
@@ -126,6 +128,7 @@ export class ScoreBot {
     if (command === 'stand') text = formatDaily(await this.daily(day), { final: false });
     else if (command === 'week') text = formatWeekly(this.weekly(day), { final: false });
     else if (command === 'overview') text = formatOverview(this.overview(day));
+    else if (command === 'highscore') text = formatHighscores(this.highscores());
     else if (command === 'roast') {
       text = await this.roast(arg, { requester: { jid: msg.playerJid, pushName: msg.pushName, phoneJid: msg.phoneJid } });
     }
@@ -141,6 +144,10 @@ export class ScoreBot {
   weekly(day: string) {
     const from = weekStart(day);
     return buildWeekly(this.store.scoresBetween(from, day), from, day, this.nameLookup());
+  }
+
+  highscores() {
+    return buildHighscores(this.store.scoresBetween('0000-01-01', '9999-12-31'), this.nameLookup());
   }
 
   overview(day: string) {

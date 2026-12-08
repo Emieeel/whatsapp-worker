@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Store } from '../src/db.js';
-import { buildDaily, buildOverview, buildWeekly, formatDaily, formatOverview, formatWeekly, rankEntries } from '../src/leaderboard.js';
+import {
+  buildDaily,
+  buildHighscores,
+  buildOverview,
+  buildWeekly,
+  formatDaily,
+  formatHighscores,
+  formatOverview,
+  formatWeekly,
+  rankEntries,
+} from '../src/leaderboard.js';
 import { makeNameLookup } from '../src/names.js';
 import { ingestMessage } from '../src/scores.js';
 import { cet, MAPTAP, message, POLDER } from './helpers.js';
@@ -138,5 +148,28 @@ describe('overview', () => {
 
   it('says so when there is nothing yet', () => {
     expect(formatOverview(buildOverview([], '2026-11-06', 6, makeNameLookup(new Map(), [])))).toContain('Nog geen scores');
+  });
+});
+
+describe('highscores', () => {
+  it("lists everyone's best score per game with the first day it was reached", () => {
+    const store = new Store(':memory:');
+    play(store, ANNA, 'Anna', '2026-10-20', 4000, 990);
+    play(store, ANNA, 'Anna', '2026-11-03', 4800, 990); // same MapTap best later: keeps 20 Oct
+    play(store, BOB, 'Bob', '2026-11-04', 4800, 1000);
+    const text = formatHighscores(buildHighscores(store.scoresBetween('0000-01-01', '9999-12-31'), makeNameLookup(new Map(), store.players())));
+    expect(text).toBe(
+      [
+        '🏅 *Highscores*',
+        '',
+        '📍 *Polderprikker*',
+        '🥇 Anna — 4800 (3 nov)',
+        '🥇 Bob — 4800 (4 nov)',
+        '',
+        '🗺️ *MapTap*',
+        '🥇 Bob — 1000 (4 nov)',
+        '🥈 Anna — 990 (20 okt)',
+      ].join('\n'),
+    );
   });
 });

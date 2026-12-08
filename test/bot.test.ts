@@ -35,6 +35,8 @@ describe('commands', () => {
     expect(parseCommand('!stand')).toEqual({ command: 'stand' });
     expect(parseCommand('  !WEEK ')).toEqual({ command: 'week' });
     expect(parseCommand('!weken')).toEqual({ command: 'overview' });
+    expect(parseCommand('!highscore')).toEqual({ command: 'highscore' });
+    expect(parseCommand('!Highscores')).toEqual({ command: 'highscore' });
     expect(parseCommand('!help')).toEqual({ command: 'help' });
     expect(parseCommand('!roast')).toEqual({ command: 'roast' });
     expect(parseCommand('!roast jan')).toEqual({ command: 'roast', arg: 'jan' });
