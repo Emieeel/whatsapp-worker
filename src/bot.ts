@@ -1,6 +1,6 @@
 import type { Logger } from 'pino';
 import { makeAsk, Pseudonyms, type AskFn } from './ai.js';
-import { chartFrom, chartPanels, chartSvg, renderPng } from './chart.js';
+import { chartFrom, chartPanels, chartSvg, compareChartSvg, compareSeries, gameStart, renderPng } from './chart.js';
 import { helpText, parseCommand, type Command } from './commands.js';
 import { normalizeIdForAlias, type AppConfig } from './config.js';
 import type { Store } from './db.js';
@@ -188,6 +188,9 @@ export class ScoreBot {
       phoneJid: p.phone_jid ?? undefined,
       altNames: [p.name],
     }));
+    if (['iedereen', 'allen', 'alle', 'iedereens', 'groep'].includes(who.toLocaleLowerCase('nl'))) {
+      return this.groupChart(games, candidates);
+    }
     let player: Candidate | undefined;
     if (!who || ['mij', 'me', 'ik'].includes(who.toLocaleLowerCase('nl'))) {
       if (requester) player = candidates.find((c) => c.jid === requester.jid) ?? { jid: requester.jid, name: nameOf(requester.jid, requester.pushName) };
@@ -209,6 +212,58 @@ export class ScoreBot {
     const title = `${player.name} · ${shown.length === 1 ? shown[0]!.name : 'alle spellen'}`;
     const png = await renderPng(chartSvg({ title, from, to, panels: chartPanels(rows, player.jid, shown, from, to), connectGaps: true }));
     return { png, caption: `📈 ${title}` };
+  }
+
+  /**
+   * `!grafiek iedereen`: every game, one line per player (7-day average).
+   * `!grafiek iedereen <game>`: one panel per player, same axes, raw scores.
+   */
+  private async groupChart(
+    games: Array<(typeof GAMES)[number]>,
+    candidates: Candidate[],
+  ): Promise<{ png: Buffer; caption: string } | { error: string }> {
+    const to = this.today();
+    const windowStart = addDays(to, -(CHART_DAYS - 1));
+    const rows = this.store.scoresBetween(windowStart, to);
+    // Everyone keeps the same colour in every chart: by name order.
+    const players = [...candidates].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+    const played = (g: (typeof GAMES)[number]) => rows.some((r) => r.game === g.id);
+    const shown = (games.length > 0 ? games : GAMES).filter(played);
+    if (shown.length === 0) return { error: '📉 Nog geen scores in deze periode.' };
+
+    if (games.length === 1) {
+      const game = shown[0]!;
+      const from = gameStart(rows, game, windowStart, to);
+      const active = players
+        .map((p, i) => ({ p, i }))
+        .filter(({ p }) => rows.some((r) => r.game === game.id && r.player_jid === p.jid));
+      const scores = rows.filter((r) => r.game === game.id).map((r) => r.score);
+      const svg = compareChartSvg({
+        title: `Iedereen · ${game.name}`,
+        to,
+        yRange: { min: Math.min(...scores), max: Math.max(...scores) },
+        panels: active.map(({ p, i }) => ({
+          game,
+          from,
+          label: p.name,
+          colorIndex: i,
+          showAverage: true,
+          series: compareSeries(rows, game, [p], from, to),
+        })),
+      });
+      return { png: await renderPng(svg), caption: `📈 Iedereen · ${game.name}` };
+    }
+
+    const svg = compareChartSvg({
+      title: `Iedereen · ${shown.length === 1 ? shown[0]!.name : 'alle spellen'}`,
+      subtitle: 'gemiddelde 7 dagen',
+      to,
+      panels: shown.map((game) => {
+        const from = gameStart(rows, game, windowStart, to);
+        return { game, from, series: compareSeries(rows, game, players, from, to, 7) };
+      }),
+    });
+    return { png: await renderPng(svg), caption: '📈 Iedereen · alle spellen (gemiddelde van 7 dagen)' };
   }
 
   highscores(lowest = false) {

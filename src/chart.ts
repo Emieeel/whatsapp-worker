@@ -177,3 +177,166 @@ export function chartFrom(rows: ScoreRow[], playerJid: string, to: string, days:
   const windowStart = addDays(to, -(days - 1));
   return first > windowStart ? first : windowStart;
 }
+
+// ---------------------------------------------------------------------------
+// Comparison charts: one coloured line per player
+
+export interface CompareSeries {
+  name: string;
+  /** Position in the full player list, so a player keeps their colour when others are missing. */
+  colorIndex?: number;
+  /** Value per day (a score, or a rolling average). */
+  points: Map<string, number>;
+}
+
+export interface ComparePanel {
+  game: GameParser;
+  from: string;
+  series: CompareSeries[];
+  /** Panel title instead of the game name (e.g. a player's name). */
+  label?: string;
+  /** Colour index for a single-series panel, so each player keeps their colour. */
+  colorIndex?: number;
+  /** Draw the series' average as a dashed line. */
+  showAverage?: boolean;
+}
+
+export interface CompareSpec {
+  title: string;
+  subtitle?: string;
+  to: string;
+  panels: ComparePanel[];
+  /** Same y axis on every panel, so they can be compared. */
+  yRange?: { min: number; max: number };
+}
+
+/** Markers for best/worst in the per-player panels. */
+const MARK = { best: '#fbbf24', worst: '#1f2328' };
+
+/** Distinct colours that stay apart for colour-blind viewers too. */
+export const SERIES_COLORS = ['#2563eb', '#ea580c', '#16a34a', '#9333ea', '#dc2626', '#0891b2', '#ca8a04', '#db2777'];
+
+function comparePanelSvg(panel: ComparePanel, spec: CompareSpec, top: number): string {
+  const days = daysBetween(panel.from, spec.to);
+  const x0 = MARGIN.left;
+  const x1 = WIDTH - MARGIN.right;
+  const y0 = top + MARGIN.top;
+  const y1 = top + PANEL_HEIGHT - MARGIN.bottom;
+  const x = (i: number) => (days.length === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (days.length - 1));
+  const out: string[] = [];
+  const single = panel.colorIndex !== undefined ? SERIES_COLORS[panel.colorIndex % SERIES_COLORS.length]! : undefined;
+  if (spec.panels.length > 1) {
+    out.push(`<text x="${x0}" y="${top + 28}" font-size="20" font-weight="bold" fill="${single ?? COLORS.text}">${esc(panel.label ?? panel.game.name)}</text>`);
+  }
+  const all = panel.series.flatMap((s) => [...s.points.values()]);
+  if (all.length === 0) {
+    out.push(`<text x="${(x0 + x1) / 2}" y="${(y0 + y1) / 2}" font-size="16" text-anchor="middle" fill="${COLORS.muted}">Niet gespeeld in deze periode</text>`);
+    return out.join('\n');
+  }
+
+  const { lo, hi, step } = spec.yRange ? niceAxis(spec.yRange.min, spec.yRange.max) : niceAxis(Math.min(...all), Math.max(...all));
+  const y = (v: number) => y1 - ((y1 - y0) * (v - lo)) / (hi - lo);
+  for (let v = lo; v <= hi + 1e-9; v += step) {
+    out.push(`<line x1="${x0}" y1="${y(v)}" x2="${x1}" y2="${y(v)}" stroke="${COLORS.grid}" stroke-width="1"/>`);
+    out.push(`<text x="${x0 - 8}" y="${y(v) + 5}" font-size="13" text-anchor="end" fill="${COLORS.muted}">${Math.round(v)}</text>`);
+  }
+  const every = Math.max(1, Math.round(days.length / 6));
+  days.forEach((d, i) => {
+    if (i % every !== 0 && i !== days.length - 1) return;
+    if (i === days.length - 1 && i % every !== 0 && i % every < every / 2) return;
+    out.push(`<text x="${x(i)}" y="${y1 + 22}" font-size="13" text-anchor="middle" fill="${COLORS.muted}">${dayLabel(d)}</text>`);
+  });
+
+  const legend: string[] = [];
+  panel.series.forEach((s, k) => {
+    const color = single ?? SERIES_COLORS[(s.colorIndex ?? k) % SERIES_COLORS.length]!;
+    const pts = days.flatMap((d, i) => (s.points.has(d) ? [[x(i), y(s.points.get(d)!)] as const] : []));
+    if (pts.length === 0) return;
+    if (pts.length > 1) {
+      out.push(`<polyline points="${pts.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-opacity="0.9"/>`);
+    }
+    const best = Math.max(...s.points.values());
+    const worst = Math.min(...s.points.values());
+    days.forEach((d, i) => {
+      const v = s.points.get(d);
+      if (v === undefined) return;
+      // With panel.showAverage (one player per panel) the best and worst days are marked too.
+      const cx = x(i);
+      const cy = y(v);
+      if (panel.showAverage && v === best) {
+        // Gold triangle up / black triangle down: visible against every player's colour.
+        out.push(`<polygon points="${cx},${cy - 8} ${cx - 7},${cy + 5} ${cx + 7},${cy + 5}" fill="${MARK.best}" stroke="${COLORS.text}" stroke-width="1.5"/>`);
+      } else if (panel.showAverage && v === worst) {
+        out.push(`<polygon points="${cx},${cy + 8} ${cx - 7},${cy - 5} ${cx + 7},${cy - 5}" fill="${MARK.worst}" stroke="#ffffff" stroke-width="1.5"/>`);
+      } else {
+        out.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="${color}"/>`);
+      }
+    });
+    const vals = [...s.points.values()];
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    if (panel.showAverage) {
+      out.push(`<line x1="${x0}" y1="${y(avg)}" x2="${x1}" y2="${y(avg)}" stroke="${color}" stroke-width="1.5" stroke-dasharray="7 5" stroke-opacity="0.7"/>`);
+      const dayOf = (v: number) => dayLabel(days.find((d) => s.points.get(d) === v)!);
+      legend.push(
+        `<tspan fill="#b45309">▲ beste ${best} (${dayOf(best)})</tspan>    ` +
+          `<tspan fill="${COLORS.text}">▼ slechtste ${worst} (${dayOf(worst)})</tspan>    ` +
+          `<tspan fill="${color}">- - gemiddeld ${Math.round(avg)}</tspan>    ` +
+          `<tspan fill="${COLORS.muted}">${vals.length} van ${days.length} dagen</tspan>`,
+      );
+    } else {
+      legend.push(`<tspan fill="${color}" font-weight="bold">● ${esc(s.name)}</tspan>`);
+    }
+  });
+  out.push(`<text x="${x0}" y="${y1 + 46}" font-size="14">${legend.join('    ')}</text>`);
+  return out.join('\n');
+}
+
+export function compareChartSvg(spec: CompareSpec): string {
+  const height = TITLE_HEIGHT + spec.panels.length * (PANEL_HEIGHT + 16);
+  const from = spec.panels.reduce((min, p) => (p.from < min ? p.from : min), spec.to);
+  const parts = [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}" font-family="DejaVu Sans, sans-serif">`,
+    `<rect width="100%" height="100%" fill="${COLORS.background}"/>`,
+    `<text x="${MARGIN.left}" y="32" font-size="24" font-weight="bold" fill="${COLORS.text}">${esc(spec.title)}</text>`,
+    `<text x="${WIDTH - MARGIN.right}" y="32" font-size="15" text-anchor="end" fill="${COLORS.muted}">${esc(spec.subtitle ? `${spec.subtitle} · ` : '')}${dayLabel(from)} – ${dayLabel(spec.to)}</text>`,
+  ];
+  spec.panels.forEach((p, i) => parts.push(comparePanelSvg(p, spec, TITLE_HEIGHT + i * (PANEL_HEIGHT + 16))));
+  parts.push('</svg>');
+  return parts.join('\n');
+}
+
+/**
+ * One series per player for a game in [from, to]: raw daily scores, or (with `window` > 1) the
+ * average of the player's scores over the last `window` days, on each day they played.
+ */
+export function compareSeries(
+  rows: ScoreRow[],
+  game: GameParser,
+  players: Array<{ jid: string; name: string }>,
+  from: string,
+  to: string,
+  window = 1,
+): CompareSeries[] {
+  return players
+    .map((p, colorIndex) => {
+      const own = new Map(
+        rows.filter((r) => r.player_jid === p.jid && r.game === game.id && r.game_day <= to).map((r) => [r.game_day, r.score] as const),
+      );
+      const points = new Map<string, number>();
+      for (const d of daysBetween(from, to)) {
+        if (!own.has(d)) continue;
+        if (window <= 1) points.set(d, own.get(d)!);
+        else {
+          const vals = daysBetween(addDays(d, -(window - 1)), d).flatMap((x) => (own.has(x) ? [own.get(x)!] : []));
+          points.set(d, vals.reduce((a, b) => a + b, 0) / vals.length);
+        }
+      }
+      return { name: p.name, points, colorIndex };
+    })
+    .filter((s) => s.points.size > 0);
+}
+
+/** First day anyone played `game` in [from, to]. */
+export function gameStart(rows: ScoreRow[], game: GameParser, from: string, to: string): string {
+  return rows.filter((r) => r.game === game.id && r.game_day >= from && r.game_day <= to).reduce((min, r) => (r.game_day < min ? r.game_day : min), to);
+}
