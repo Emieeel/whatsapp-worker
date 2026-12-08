@@ -50,7 +50,7 @@ export function helpText(leaderboardTime: { hour: number; minute: number }, opts
     '*!highscore* – ieders beste score per spel',
     '*!lowscore* – ieders slechtste score per spel 💩',
     '*!grafiek* [naam] [spel] – grafiek van iemands scores (zonder naam: van jou, zonder spel: alle spellen)',
-    '*!grafiek iedereen* – iedereen vergeleken, alle spellen (gemiddelde van 7 dagen)',
+    '*!grafiek iedereen* – iedereen vergeleken, alle spellen (gemiddelde laatste 7 dagen)',
     '*!grafiek iedereen* [spel] – iedereen onder elkaar voor één spel',
     '   bijv. *!grafiek mij maptap* of *!grafiek iedereen krillion*',
     ...(opts.roast ? ['*!roast* [naam/iets] – roast iemand of iets (zonder naam: willekeurig)'] : []),

@@ -256,14 +256,14 @@ export class ScoreBot {
 
     const svg = compareChartSvg({
       title: `Iedereen · ${shown.length === 1 ? shown[0]!.name : 'alle spellen'}`,
-      subtitle: 'gemiddelde 7 dagen',
+      subtitle: 'gemiddelde laatste 7 dagen',
       to,
       panels: shown.map((game) => {
         const from = gameStart(rows, game, windowStart, to);
         return { game, from, series: compareSeries(rows, game, players, from, to, 7) };
       }),
     });
-    return { png: await renderPng(svg), caption: '📈 Iedereen · alle spellen (*gemiddelde van 7 dagen*)' };
+    return { png: await renderPng(svg), caption: '📈 Iedereen · alle spellen (*gemiddelde laatste 7 dagen*)' };
   }
 
   highscores(lowest = false) {

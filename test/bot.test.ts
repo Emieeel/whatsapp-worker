@@ -243,7 +243,7 @@ describe('!grafiek', () => {
     expect(ctx.messenger.sent).toEqual(['📉 Bob heeft nog geen scores voor Polderprikker.']);
     ctx.setNow('2026-11-06T15:01:00');
     await ctx.bot.handleGroupMessage(message({ text: '!grafiek iedereen', timestamp: at('15:01:00') }));
-    expect(ctx.messenger.images[2]!.caption).toBe('📈 Iedereen · alle spellen (*gemiddelde van 7 dagen*)');
+    expect(ctx.messenger.images[2]!.caption).toBe('📈 Iedereen · alle spellen (*gemiddelde laatste 7 dagen*)');
     ctx.setNow('2026-11-06T15:01:20');
     await ctx.bot.handleGroupMessage(message({ text: '!grafiek iedereen maptap', timestamp: at('15:01:20') }));
     expect(ctx.messenger.images[3]!.caption).toBe('📈 Iedereen · MapTap');
