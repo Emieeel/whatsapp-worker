@@ -31,6 +31,7 @@ import {
   type BotFacts,
   type Candidate,
   type RoastResult,
+  type ChatContext,
   type RoastTarget,
 } from './roast.js';
 import { ingestMessage, type IncomingMessage } from './scores.js';
@@ -63,6 +64,8 @@ const CHART_COOLDOWN_MS = 15_000;
 const CHART_DAYS = 90;
 /** Earlier roasts per target that are shown to the model, so it does not repeat itself. */
 const ROAST_MEMORY = 3;
+/** Chat sent along with one roast, in characters (about 1000 tokens). */
+const MAX_CHAT_CHARS = 3500;
 /** Number of calendar weeks in the !weken overview. */
 const OVERVIEW_WEEKS = 6;
 
@@ -93,6 +96,43 @@ export class ScoreBot {
 
   today(): string {
     return dayKey(this.now(), this.cfg.timezone);
+  }
+
+  /** Other group messages: kept for a few days as roast material, when chat context is on. */
+  handleChatMessage(msg: IncomingMessage): void {
+    const days = this.cfg.chatContextDays;
+    if (days <= 0) return;
+    const keepSince = Math.floor(this.now().getTime() / 1000) - days * 86_400;
+    this.store.addChat(
+      { id: msg.id, ts: msg.timestamp, player_jid: msg.playerJid, name: msg.pushName?.trim() || '?', text: msg.text },
+      keepSince,
+    );
+  }
+
+  /**
+   * Chat for one roast: the target's own messages, messages that mention them, and the latest
+   * messages of the group, at most `MAX_CHAT_CHARS` together (newest kept).
+   */
+  private roastChat(candidates: Candidate[], target?: Candidate): ChatContext | undefined {
+    const days = this.cfg.chatContextDays;
+    if (days <= 0) return undefined;
+    const all = this.store.chatSince(Math.floor(this.now().getTime() / 1000) - days * 86_400);
+    if (all.length === 0) return undefined;
+    const names = target
+      ? [target.name, ...(target.altNames ?? [])].map((n) => n.split(/\s+/)[0]!.toLocaleLowerCase('nl')).filter((n) => n.length >= 3)
+      : [];
+    const own = target ? all.filter((m) => m.player_jid === target.jid).slice(-15) : [];
+    const about = names.length ? all.filter((m) => names.some((n) => m.text.toLocaleLowerCase('nl').includes(n))).slice(-10) : [];
+    const latest = all.slice(-20);
+    const chosen = [...new Map([...own, ...about, ...latest].map((m) => [m.id, m])).values()].sort((a, b) => a.ts - b.ts);
+    const lines: ChatContext['lines'] = [];
+    let chars = 0;
+    for (const m of chosen.reverse()) {
+      chars += m.text.length + 20;
+      if (chars > MAX_CHAT_CHARS) break;
+      lines.unshift({ jid: m.player_jid, name: candidates.find((c) => c.jid === m.player_jid)?.name ?? m.name, text: m.text, ts: m.ts });
+    }
+    return { lines, players: candidates };
   }
 
   /** Entry point for every message from the target group. */
@@ -227,8 +267,15 @@ export class ScoreBot {
     const to = this.today();
     const windowStart = addDays(to, -(CHART_DAYS - 1));
     const rows = this.store.scoresBetween(windowStart, to);
-    // Everyone keeps the same colour in every chart: by name order.
-    const players = [...candidates].sort((a, b) => a.name.localeCompare(b.name, 'nl'));
+    // Everyone keeps the same colour in every chart: in order of their first score, then name.
+    const first = new Map<string, string>();
+    for (const r of this.store.scoresBetween('0000-01-01', to)) {
+      const cur = first.get(r.player_jid);
+      if (!cur || r.game_day < cur) first.set(r.player_jid, r.game_day);
+    }
+    const players = [...candidates].sort(
+      (a, b) => (first.get(a.jid) ?? '9999').localeCompare(first.get(b.jid) ?? '9999') || a.name.localeCompare(b.name, 'nl'),
+    );
     const played = (g: (typeof GAMES)[number]) => rows.some((r) => r.game === g.id);
     const shown = (games.length > 0 ? games : GAMES).filter(played);
     if (shown.length === 0) return { error: '📉 Nog geen scores in deze periode.' };
@@ -331,6 +378,7 @@ export class ScoreBot {
         topic: target.topic,
         recent: memory.recent,
         allTime: this.store.scoresBetween('0000-01-01', '9999-12-31'),
+        chat: this.roastChat(candidates, player),
       };
       opts.showPrompt?.(buildRoastPrompt(rows, player, new Pseudonyms(), ctx));
       if (!this.ask) return null;
@@ -338,13 +386,15 @@ export class ScoreBot {
     } else if (target.kind === 'bot') {
       const facts = this.botFacts();
       const notes = this.cfg.roastNotes.get('bot') ?? [];
-      opts.showPrompt?.(buildBotPrompt(facts, notes, memory.recent));
+      const chat = this.roastChat(candidates);
+      opts.showPrompt?.(buildBotPrompt(facts, notes, memory.recent, chat));
       if (!this.ask) return null;
-      result = await generateBotRoast(facts, this.ask, notes, memory.recent);
+      result = await generateBotRoast(facts, this.ask, notes, memory.recent, chat);
     } else {
-      opts.showPrompt?.(buildOtherPrompt(target.text, requester, target.mentioned, new Pseudonyms(), memory.recent));
+      const chat = this.roastChat(candidates);
+      opts.showPrompt?.(buildOtherPrompt(target.text, requester, target.mentioned, new Pseudonyms(), memory.recent, chat));
       if (!this.ask) return null;
-      result = await generateOtherRoast(target.text, requester, target.mentioned, this.ask, memory.recent);
+      result = await generateOtherRoast(target.text, requester, target.mentioned, this.ask, memory.recent, chat);
     }
     if (!result) return null;
 

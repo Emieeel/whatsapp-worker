@@ -23,6 +23,7 @@ describe('askOpenRouter', () => {
       model: 'anthropic/claude-haiku-5.5',
       max_tokens: 2048,
       reasoning: { effort: 'low', exclude: true },
+      provider: { data_collection: 'deny', zdr: true },
       messages: [
         { role: 'system', content: 'SYSTEM' },
         { role: 'user', content: 'PROMPT' },

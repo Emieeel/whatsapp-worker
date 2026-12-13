@@ -28,6 +28,14 @@ export interface ScoreRow {
   ts: number;
 }
 
+export interface ChatRow {
+  id: string;
+  ts: number;
+  player_jid: string;
+  name: string;
+  text: string;
+}
+
 export interface MemberRow {
   id: string;
   phone_jid: string | null;
@@ -84,6 +92,16 @@ CREATE TABLE IF NOT EXISTS members (
   updated_at INTEGER NOT NULL
 );
 
+-- Recent group messages for roast context (only when CHAT_CONTEXT_DAYS > 0), pruned automatically.
+CREATE TABLE IF NOT EXISTS chat_log (
+  id         TEXT PRIMARY KEY,
+  ts         INTEGER NOT NULL,
+  player_jid TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  text       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_chat_ts ON chat_log (ts);
+
 -- Scores that must never count (removed by hand, e.g. a first try that was a mistake).
 -- Kept so a later import does not bring them back.
 CREATE TABLE IF NOT EXISTS ignored_scores (
@@ -116,6 +134,9 @@ export class Store {
     this.db.exec(SCHEMA);
 
     this.stmts = {
+      addChat: this.db.prepare('INSERT OR IGNORE INTO chat_log (id, ts, player_jid, name, text) VALUES (?, ?, ?, ?, ?)'),
+      pruneChat: this.db.prepare('DELETE FROM chat_log WHERE ts < ?'),
+      chatSince: this.db.prepare<[number], ChatRow>('SELECT * FROM chat_log WHERE ts >= ? ORDER BY ts'),
       isIgnored: this.db.prepare<[string, string, string], { one: number }>(
         'SELECT 1 AS one FROM ignored_scores WHERE game = ? AND game_day = ? AND player_jid = ?',
       ),
@@ -184,6 +205,16 @@ export class Store {
       }
       return 'ignored';
     })();
+  }
+
+  /** Keep a chat message (max 500 chars) and drop everything older than `keepSince`. */
+  addChat(row: ChatRow, keepSince: number): void {
+    this.stmts.addChat.run(row.id, row.ts, row.player_jid, row.name, row.text.slice(0, 500));
+    this.stmts.pruneChat.run(keepSince);
+  }
+
+  chatSince(ts: number): ChatRow[] {
+    return this.stmts.chatSince.all(ts);
   }
 
   /** Remove a score and make sure it never comes back (live or via import). Returns rows deleted. */

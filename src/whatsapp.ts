@@ -41,6 +41,8 @@ export interface WhatsAppOptions {
   /** Cheap check on the raw text; everything else is dropped before we even look up the sender. */
   isRelevant: (text: string) => boolean;
   onGroupMessage: (msg: IncomingMessage) => Promise<void>;
+  /** Other text messages from the group (only when chat context for roasts is on). */
+  onChatMessage?: (msg: IncomingMessage) => void;
   /** Current group members (without the bot itself), whenever the group metadata is (re)loaded. */
   onGroupMembers?: (members: Array<{ id: string; phoneJid?: string }>) => void;
   /** Called once, after the first successful connection. */
@@ -384,7 +386,9 @@ export class WhatsAppClient implements Messenger {
       if (!content || content.protocolMessage || content.reactionMessage) continue;
       const text =
         content.conversation || content.extendedTextMessage?.text || content.imageMessage?.caption || undefined;
-      if (!text || !this.opts.isRelevant(text)) continue;
+      if (!text) continue;
+      const relevant = this.opts.isRelevant(text);
+      if (!relevant && !this.opts.onChatMessage) continue;
 
       const key = m.key;
       const timestamp = toNumber(m.messageTimestamp);
@@ -393,14 +397,16 @@ export class WhatsAppClient implements Messenger {
         .then(async () => {
           const sender = await this.resolveSender(sock, key);
           if (!sender || !key.id) return;
-          await this.opts.onGroupMessage({
+          const msg = {
             id: key.id,
             playerJid: sender.id,
             phoneJid: sender.phoneJid,
             pushName,
             text,
             timestamp: timestamp || Math.floor(Date.now() / 1000),
-          });
+          };
+          if (relevant) await this.opts.onGroupMessage(msg);
+          else this.opts.onChatMessage?.(msg);
         })
         .catch((err) => this.log.error({ err: (err as Error).message }, 'Failed to handle group message'));
     }

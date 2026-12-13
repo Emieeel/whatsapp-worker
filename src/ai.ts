@@ -109,6 +109,8 @@ export function askOpenRouter(apiKey: string, model: string, log: Logger, fetchI
           model,
           max_tokens: 2048,
           reasoning: { effort: 'low', exclude: true },
+          // Only providers that do not store prompts or train on them (zero data retention).
+          provider: { data_collection: 'deny', zdr: true },
           messages: [
             { role: 'system', content: system },
             { role: 'user', content: prompt },

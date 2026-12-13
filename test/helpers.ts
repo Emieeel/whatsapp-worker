@@ -37,6 +37,7 @@ export function testConfig(over: Partial<AppConfig> = {}): AppConfig {
     configPath: '/tmp/unused-config.json',
     aliases: new Map(),
     roastNotes: new Map(),
+    chatContextDays: 0,
     activePlayerDays: 14,
     ai: { provider: 'anthropic', model: 'claude-haiku-5-5', dailyJoke: false, roast: true },
     alert: { ntfyTopic: 'test', afterMinutes: 15 },

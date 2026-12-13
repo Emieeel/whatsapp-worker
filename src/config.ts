@@ -36,6 +36,8 @@ export interface AppConfig {
   activePlayerDays: number;
   ai: AiConfig;
   alert: AlertConfig;
+  /** Days of group chat kept and sent along with roasts (0 = off: no chat is stored). */
+  chatContextDays: number;
 }
 
 /** Load `.env` from the working directory if present. Real environment variables win. */
@@ -139,6 +141,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2), env = process
     roastNotes: loadRoastNotes(configPath),
     activePlayerDays: Number(env.ACTIVE_PLAYER_DAYS || 14),
     ai: aiConfig(env),
+    chatContextDays: Number(env.CHAT_CONTEXT_DAYS || 0),
     alert: {
       ntfyTopic: env.ALERT_NTFY_TOPIC?.trim() || undefined,
       afterMinutes: Number(env.ALERT_AFTER_MINUTES || 15),

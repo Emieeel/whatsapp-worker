@@ -26,6 +26,7 @@ async function main(): Promise<void> {
     'Starting WhatsApp score bot',
   );
   if (cfg.dryRun) log.warn('DRY RUN: messages are printed here instead of being sent');
+  if (cfg.chatContextDays > 0) log.info({ days: cfg.chatContextDays }, 'Chat context for roasts is on: group messages are kept this long');
   if (cfg.ai.apiKey) {
     log.info({ provider: cfg.ai.provider, model: cfg.ai.model, dailyJoke: cfg.ai.dailyJoke, roast: cfg.ai.roast }, 'Claude features');
   } else if (cfg.ai.dailyJoke || cfg.ai.roast) {
@@ -59,6 +60,7 @@ async function main(): Promise<void> {
     baileysLogger,
     isRelevant: (text) => parseCommand(text) !== null || parseScores(text).length > 0,
     onGroupMessage: (msg) => bot!.handleGroupMessage(msg),
+    onChatMessage: cfg.chatContextDays > 0 ? (msg) => bot!.handleChatMessage(msg) : undefined,
     onGroupMembers: (members) => store.setMembers(members),
     onFirstOpen: async () => {
       if (cfg.groupJid) await bot!.catchUp();
