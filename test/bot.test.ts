@@ -126,7 +126,8 @@ describe('!roast', () => {
     expect(messenger.sent).toEqual(['🔥 Bob zoekt Nederland nog steeds op de kaart van België.']);
     expect(calls.join('\n')).not.toMatch(/Bob|Anna|Jansen|@lid/);
     expect(calls[1]).toContain('MapTap (max 1000): {p1} played it on 1 of the 1 day anyone played it, average 610');
-    expect(calls[1]).toContain('Polderprikker (max 5000): {p1} did not play it once; the others average 4478');
+    // Polderprikker was played on only one day: not playing it is no roast material.
+    expect(calls[1]).not.toContain('Polderprikker');
   });
 
   it('adds running jokes from config.json for that player only', async () => {
