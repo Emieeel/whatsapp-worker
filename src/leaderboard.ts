@@ -1,5 +1,5 @@
 import type { ScoreRow } from './db.js';
-import { GAMES, type GameParser } from './games/index.js';
+import { beats, formatNumber, formatScore, GAMES, lowerIsBetter, roundAverage, type GameParser } from './games/index.js';
 import type { NameLookup } from './names.js';
 import { addDays, formatDayLong, formatDayMonth, weekStart } from './time.js';
 
@@ -62,6 +62,12 @@ export interface Overview {
   since: string;
 }
 
+/** rankEntries for scores of `game`: best first, which is the lowest for lower-is-better games. */
+export function rankScores<T extends { value: number; name: string }>(game: GameParser, items: T[]): Array<T & { rank: number }> {
+  if (!lowerIsBetter(game)) return rankEntries(items);
+  return rankEntries(items.map((i) => ({ ...i, value: -i.value }))).map((i) => ({ ...i, value: -i.value }));
+}
+
 /** Sort descending and assign competition ranks (1, 1, 3, ...). Ties are ordered by name. */
 export function rankEntries<T extends { value: number; name: string }>(items: T[]): Array<T & { rank: number }> {
   const sorted = [...items].sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'nl'));
@@ -97,7 +103,8 @@ export function buildDaily(
     games.push({
       game,
       puzzle: mostCommon(gameRows.map((r) => r.puzzle)),
-      entries: rankEntries(
+      entries: rankScores(
+        game,
         gameRows.map((r) => ({ playerJid: r.player_jid, name: nameOf(r.player_jid, r.display_name), value: r.score })),
       ),
     });
@@ -128,7 +135,8 @@ export function buildWeekly(rows: ScoreRow[], from: string, to: string, nameOf: 
       p.sum += r.score;
       p.days += 1;
       perPlayer.set(r.player_jid, p);
-      bestOfDay.set(r.game_day, Math.max(bestOfDay.get(r.game_day) ?? -Infinity, r.score));
+      const prev = bestOfDay.get(r.game_day);
+      if (prev === undefined || beats(game, r.score, prev)) bestOfDay.set(r.game_day, r.score);
     }
     const wins = new Map<string, number>();
     for (const r of gameRows) {
@@ -138,8 +146,9 @@ export function buildWeekly(rows: ScoreRow[], from: string, to: string, nameOf: 
     const name = (jid: string) => nameOf(jid, perPlayer.get(jid)?.fallback);
     games.push({
       game,
-      entries: rankEntries(
-        [...perPlayer].map(([jid, p]) => ({ playerJid: jid, name: name(jid), value: Math.round(p.sum / p.days), days: p.days })),
+      entries: rankScores(
+        game,
+        [...perPlayer].map(([jid, p]) => ({ playerJid: jid, name: name(jid), value: roundAverage(game, p.sum / p.days), days: p.days })),
       ),
       dayWins: rankEntries([...wins].map(([jid, n]) => ({ playerJid: jid, name: name(jid), value: n }))),
     });
@@ -223,7 +232,7 @@ export function formatDaily(s: DailyStandings, opts: { final: boolean; joke?: st
   for (const g of s.games) {
     const puzzle = g.puzzle && /^\d+$/.test(g.puzzle) ? ` #${g.puzzle}` : '';
     lines.push('', `${g.game.emoji} *${g.game.name}*${puzzle}`);
-    for (const e of g.entries) lines.push(`${medal(e.rank)} ${e.name} — ${e.value}`);
+    for (const e of g.entries) lines.push(`${medal(e.rank)} ${e.name} — ${formatScore(g.game, e.value)}`);
   }
   if (s.notPlayed.length > 0) lines.push('', `😴 Nog niet gespeeld: ${s.notPlayed.join(', ')}`);
   if (opts.joke) lines.push('', `😏 ${opts.joke}`);
@@ -242,7 +251,7 @@ export function formatWeekly(w: WeeklySummary, opts: { final: boolean }): string
   }
   for (const g of w.games) {
     lines.push('', `${g.game.emoji} *${g.game.name}* (gemiddelde)`);
-    for (const e of g.entries) lines.push(`${medal(e.rank)} ${e.name} — ${e.value} (${plural(e.days, 'dag', 'dagen')})`);
+    for (const e of g.entries) lines.push(`${medal(e.rank)} ${e.name} — ${formatScore(g.game, e.value)} (${plural(e.days, 'dag', 'dagen')})`);
     lines.push(`🏅 Dagwinsten: ${g.dayWins.map((e) => `${e.name} ${e.value}`).join(' · ')}`);
   }
   return lines.join('\n');
@@ -257,7 +266,7 @@ export function formatOverview(o: Overview): string {
 
   for (const w of o.weeks) {
     lines.push('', w.current ? `*Deze week* (${formatRange(w.from, w.to)})` : `*${formatRange(w.from, w.to)}*`);
-    lines.push(w.winners.map((x) => `${x.game.emoji} ${x.names.join(' & ')} ${x.value}`).join(' · '));
+    lines.push(w.winners.map((x) => `${x.game.emoji} ${x.names.join(' & ')} ${formatNumber(x.value)}`).join(' · '));
   }
 
   if (o.weekWins.length > 0) {
@@ -266,7 +275,7 @@ export function formatOverview(o: Overview): string {
   }
 
   lines.push('', `📊 *Gemiddeld sinds ${formatDayMonth(o.since)}*`);
-  for (const g of o.averages) lines.push(`${g.game.emoji} ${g.entries.map((e) => `${e.name} ${e.value}`).join(' · ')}`);
+  for (const g of o.averages) lines.push(`${g.game.emoji} ${g.entries.map((e) => `${e.name} ${formatNumber(e.value)}`).join(' · ')}`);
   return lines.join('\n');
 }
 
@@ -284,17 +293,20 @@ export function buildHighscores(
   nameOf: NameLookup,
   lowest = false,
 ): Array<{ game: GameParser; entries: HighscoreEntry[] }> {
-  const better = (a: number, b: number) => (lowest ? a < b : a > b);
+
   const out: Array<{ game: GameParser; entries: HighscoreEntry[] }> = [];
   for (const game of GAMES) {
     const best = new Map<string, ScoreRow>();
     for (const r of rows) {
       if (r.game !== game.id) continue;
       const cur = best.get(r.player_jid);
-      if (!cur || better(r.score, cur.score) || (r.score === cur.score && r.game_day < cur.game_day)) best.set(r.player_jid, r);
+      // "lowest" means the worst score; for lower-is-better games that is the highest number.
+      const better = lowest ? beats(game, cur?.score ?? 0, r.score) : beats(game, r.score, cur?.score ?? 0);
+      if (!cur || better || (r.score === cur.score && r.game_day < cur.game_day)) best.set(r.player_jid, r);
     }
     if (best.size === 0) continue;
-    const sign = lowest ? -1 : 1; // rankEntries ranks high to low
+    const ascending = lowest !== lowerIsBetter(game); // smallest number first?
+    const sign = ascending ? -1 : 1; // rankEntries ranks high to low
     out.push({
       game,
       entries: rankEntries(
@@ -322,7 +334,7 @@ export function formatHighscores(games: Array<{ game: GameParser; entries: Highs
     lines.push('', `${g.game.emoji} *${g.game.name}*`);
     for (const e of g.entries) {
       const date = shortDate.format(new Date(`${e.day}T12:00:00Z`)).replace('.', '');
-      lines.push(`${badge(e.rank)} ${e.name} — ${e.value} (${date})`);
+      lines.push(`${badge(e.rank)} ${e.name} — ${formatScore(g.game, e.value)} (${date})`);
     }
   }
   return lines.join('\n');

@@ -198,3 +198,43 @@ describe('lowscores', () => {
     );
   });
 });
+
+describe('lower is better (Globle)', () => {
+  const glob = (day: string, n: number) => `🌎 ${new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}, 2026 🌍\n🟩 = ${n}\n#globle`;
+  function playGloble(store: Store, jid: string, name: string, day: string, n: number) {
+    ingestMessage(store, message({ text: glob(day, n), playerJid: jid, pushName: name, timestamp: cet(`${day}T12:00:00`) }), TZ);
+  }
+
+  it('ranks fewest guesses first in the day, the week and the highscores', () => {
+    const store = new Store(':memory:');
+    playGloble(store, ANNA, 'Anna', '2026-12-14', 2);
+    playGloble(store, BOB, 'Bob', '2026-12-14', 5);
+    playGloble(store, ANNA, 'Anna', '2026-12-15', 4);
+    playGloble(store, BOB, 'Bob', '2026-12-15', 1);
+    const names = makeNameLookup(new Map(), store.players());
+    const rows = store.scoresBetween('2026-12-01', '2026-12-31');
+
+    const day = formatDaily(buildDaily(rows, '2026-12-14', names), { final: false });
+    expect(day).toContain('🌎 *Globle*\n🥇 Anna — 2 pogingen\n🥈 Bob — 5 pogingen');
+
+    const week = formatWeekly(buildWeekly(rows, '2026-12-14', '2026-12-20', names), { final: false });
+    // Both average 3 guesses: a shared first place, ordered by name.
+    expect(week).toContain('🥇 Anna — 3 pogingen (2 dagen)\n🥇 Bob — 3 pogingen (2 dagen)');
+    expect(week).toContain('🏅 Dagwinsten: Anna 1 · Bob 1');
+
+    const high = formatHighscores(buildHighscores(rows, names));
+    expect(high).toContain('🌎 *Globle*\n🥇 Bob — 1 poging (15 dec)\n🥈 Anna — 2 pogingen (14 dec)');
+    const low = formatHighscores(buildHighscores(rows, names, true), true);
+    expect(low).toContain('🌎 *Globle*\n💩 Bob — 5 pogingen (14 dec)\n🤡 Anna — 4 pogingen (15 dec)');
+  });
+
+  it('shows averages with one decimal', () => {
+    const store = new Store(':memory:');
+    playGloble(store, ANNA, 'Anna', '2026-12-14', 2);
+    playGloble(store, ANNA, 'Anna', '2026-12-15', 3);
+    playGloble(store, ANNA, 'Anna', '2026-12-16', 3);
+    const rows = store.scoresBetween('2026-12-01', '2026-12-31');
+    const week = formatWeekly(buildWeekly(rows, '2026-12-14', '2026-12-20', makeNameLookup(new Map(), store.players())), { final: false });
+    expect(week).toContain('🥇 Anna — 2,7 pogingen (3 dagen)');
+  });
+});

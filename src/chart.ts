@@ -1,7 +1,7 @@
 // Score charts for !grafiek: hand-written SVG, rendered to PNG with resvg (no browser, no Python).
 import fs from 'node:fs';
 import type { ScoreRow } from './db.js';
-import type { GameParser } from './games/index.js';
+import { bestOf, lowerIsBetter, roundAverage, worstOf, type GameParser } from './games/index.js';
 import { addDays, daysBetween } from './time.js';
 
 export interface ChartPanel {
@@ -65,7 +65,7 @@ function panelSvg(panel: ChartPanel, spec: ChartSpec, top: number): string {
   const scores = [...panel.points.values()];
   const out: string[] = [];
   if (spec.panels.length > 1) {
-    out.push(`<text x="${x0}" y="${top + 28}" font-size="20" font-weight="bold" fill="${COLORS.text}">${esc(panel.game.name)}</text>`);
+    out.push(`<text x="${x0}" y="${top + 28}" font-size="20" font-weight="bold" fill="${COLORS.text}">${esc(panel.game.name)}${lowerIsBetter(panel.game) ? ' (minder is beter)' : ''}</text>`);
   }
 
   if (scores.length === 0) {
@@ -114,8 +114,8 @@ function panelSvg(panel: ChartPanel, spec: ChartSpec, top: number): string {
   }
 
   // Points, with best and worst highlighted
-  const best = Math.max(...scores);
-  const worst = Math.min(...scores);
+  const best = bestOf(panel.game, scores);
+  const worst = worstOf(panel.game, scores);
   days.forEach((d, i) => {
     const v = panel.points.get(d);
     if (v === undefined) return;
@@ -128,7 +128,7 @@ function panelSvg(panel: ChartPanel, spec: ChartSpec, top: number): string {
     `<text x="${x0}" y="${y1 + 46}" font-size="14" fill="${COLORS.muted}">` +
       `<tspan fill="${COLORS.best}">● beste ${best} (${dayLabel(bestDay)})</tspan>    ` +
       `<tspan fill="${COLORS.worst}">● slechtste ${worst} (${dayLabel(worstDay)})</tspan>    ` +
-      `<tspan fill="${COLORS.average}">- - gemiddeld ${Math.round(avg)}</tspan>    ` +
+      `<tspan fill="${COLORS.average}">- - gemiddeld ${String(roundAverage(panel.game, avg)).replace('.', ',')}</tspan>    ` +
       `${scores.length} van ${days.length} dagen</text>`,
   );
   return out.join('\n');
@@ -226,7 +226,7 @@ function comparePanelSvg(panel: ComparePanel, spec: CompareSpec, top: number): s
   const out: string[] = [];
   const single = panel.colorIndex !== undefined ? SERIES_COLORS[panel.colorIndex % SERIES_COLORS.length]! : undefined;
   if (spec.panels.length > 1) {
-    out.push(`<text x="${x0}" y="${top + 28}" font-size="20" font-weight="bold" fill="${single ?? COLORS.text}">${esc(panel.label ?? panel.game.name)}</text>`);
+    out.push(`<text x="${x0}" y="${top + 28}" font-size="20" font-weight="bold" fill="${single ?? COLORS.text}">${esc(panel.label ?? panel.game.name)}${lowerIsBetter(panel.game) && !panel.label ? ' (minder is beter)' : ''}</text>`);
   }
   const all = panel.series.flatMap((s) => [...s.points.values()]);
   if (all.length === 0) {
@@ -255,8 +255,8 @@ function comparePanelSvg(panel: ComparePanel, spec: CompareSpec, top: number): s
     if (pts.length > 1) {
       out.push(`<polyline points="${pts.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-opacity="0.9"/>`);
     }
-    const best = Math.max(...s.points.values());
-    const worst = Math.min(...s.points.values());
+    const best = bestOf(panel.game, [...s.points.values()]);
+    const worst = worstOf(panel.game, [...s.points.values()]);
     days.forEach((d, i) => {
       const v = s.points.get(d);
       if (v === undefined) return;
@@ -280,7 +280,7 @@ function comparePanelSvg(panel: ComparePanel, spec: CompareSpec, top: number): s
       legend.push(
         `<tspan fill="#b45309">▲ beste ${best} (${dayOf(best)})</tspan>    ` +
           `<tspan fill="${COLORS.text}">▼ slechtste ${worst} (${dayOf(worst)})</tspan>    ` +
-          `<tspan fill="${color}">- - gemiddeld ${Math.round(avg)}</tspan>    ` +
+          `<tspan fill="${color}">- - gemiddeld ${String(roundAverage(panel.game, avg)).replace('.', ',')}</tspan>    ` +
           `<tspan fill="${COLORS.muted}">${vals.length} van ${days.length} dagen</tspan>`,
       );
     } else {

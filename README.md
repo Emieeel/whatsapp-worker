@@ -1,6 +1,6 @@
 # WhatsApp score bot
 
-Tracks daily **Polderprikker**, **MapTap**, **TimeGuessr** and **Krillion** scores in a WhatsApp group of friends and posts a
+Tracks daily **Polderprikker**, **MapTap**, **TimeGuessr**, **Krillion** and **Globle** scores in a WhatsApp group of friends and posts a
 leaderboard every evening at 22:00 (Europe/Amsterdam), with a weekly summary on Sundays.
 
 - Logs in as a *linked device* of a separate WhatsApp account (Baileys 7, no browser).
@@ -208,7 +208,10 @@ To avoid this, keep the prepaid SIM active and open WhatsApp on the bot phone no
 
 You can check real messages with `npm run cli -- parse`.
 
-Higher scores rank higher. For a game where lower is better, such as Wordle guesses, convert it in `parse`, e.g. `score = 7 - guesses`.
+Higher scores rank higher. For a game where fewer is better (Globle counts guesses), set
+`lowerIsBetter: true`: rankings, highscores, charts and roasts turn around. `unit` adds a word after
+the score (`3 pogingen`), `averageDecimals` gives averages decimals, and `startDay` ignores results
+from before the game was added.
 
 ## Optional: !roast and a daily joke (Claude)
 

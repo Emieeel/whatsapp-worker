@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseScores } from '../src/games/index.js';
+import { globle } from '../src/games/globle.js';
 import { krillion } from '../src/games/krillion.js';
 import { maptap } from '../src/games/maptap.js';
 import { polderprikker } from '../src/games/polderprikker.js';
@@ -121,6 +122,28 @@ describe('Krillion', () => {
     ['only the link', 'https://krillion.io/'],
   ])('rejects %s', (_label, text) => {
     expect(krillion.parse(text)).toBeNull();
+  });
+});
+
+describe('Globle', () => {
+  it('parses the share text: the score is the number of guesses', () => {
+    const text = '🌎 Dec 13, 2026 🌍\n🔥 1 | Avg. Guesses: 3\n🟥🟧🟩 = 3\n\nhttps://globle-game.com\n#globle';
+    expect(globle.parse(text)).toEqual({ score: 3, maxScore: 250, puzzleDate: { month: 12, day: 13 } });
+  });
+
+  it.each([
+    ['one guess, no link', '🌎 Dec 14, 2026 🌍\n🔥 2 | Avg. Guesses: 2\n🟩 = 1\n#globle', 1],
+    ['many guesses', '🌎 Jan 2, 2027 🌍\n🔥 5 | Avg. Guesses: 6.4\n🟨🟧🟧🟥🟥🟥🟥🟥🟥🟧🟧🟩 = 12\nhttps://globle-game.com', 12],
+  ])('handles %s', (_label, text, score) => {
+    expect(globle.parse(text)?.score).toBe(score);
+  });
+
+  it.each([
+    ["the bot's own leaderboard", '🌎 *Globle*\n🥇 Jan — 3 pogingen'],
+    ['just the link', 'https://globle-game.com'],
+    ['talking about it', 'Globle is leuk'],
+  ])('rejects %s', (_label, text) => {
+    expect(globle.parse(text)).toBeNull();
   });
 });
 

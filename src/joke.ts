@@ -1,4 +1,5 @@
 import { cleanReply, Pseudonyms, type AskFn } from './ai.js';
+import { scaleText } from './games/index.js';
 import type { DailyStandings } from './leaderboard.js';
 
 const JOKE_SYSTEM = [
@@ -12,10 +13,10 @@ const JOKE_SYSTEM = [
 export function buildJokePrompt(s: DailyStandings): { prompt: string; pseudo: Pseudonyms } | null {
   if (s.games.length === 0) return null;
   const pseudo = new Pseudonyms();
-  const lines = ["Today's results (highest first):"];
+  const lines = ["Today's results (best first):"];
   for (const g of s.games) {
     const scores = g.entries.map((e) => `${pseudo.token(e.playerJid, e.name)} ${e.value}`).join(', ');
-    lines.push(`${g.game.name} (max ${g.game.maxScore}): ${scores}`);
+    lines.push(`${g.game.name} (${scaleText(g.game)}): ${scores}`);
   }
   return { prompt: lines.join('\n'), pseudo };
 }

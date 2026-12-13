@@ -1,3 +1,4 @@
+import { globle } from './globle.js';
 import { krillion } from './krillion.js';
 import { maptap } from './maptap.js';
 import { polderprikker } from './polderprikker.js';
@@ -5,9 +6,10 @@ import { timeguessr } from './timeguessr.js';
 import type { GameParser, ParsedScore } from './types.js';
 
 export type { GameParser, ParsedScore } from './types.js';
+export * from './scale.js';
 
 /** All supported games, in the order they appear in the leaderboard. Register new parsers here. */
-export const GAMES: readonly GameParser[] = [polderprikker, maptap, timeguessr, krillion];
+export const GAMES: readonly GameParser[] = [polderprikker, maptap, timeguessr, krillion, globle];
 
 const byId = new Map(GAMES.map((g) => [g.id, g]));
 

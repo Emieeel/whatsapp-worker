@@ -51,6 +51,10 @@ export function ingestMessage(store: Store, msg: IncomingMessage, timeZone: stri
       const printed = resolveMonthDay(result.puzzleDate.month, result.puzzleDate.day, day);
       if (!printed || ![addDays(day, -1), day, addDays(day, 1)].includes(printed)) {
         const base = { game: game.id, score: result.score, maxScore: result.maxScore, day };
+    if (game.startDay && day < game.startDay) {
+      results.push({ ...base, outcome: 'stale', reason: `${game.name} counts from ${game.startDay}` });
+      continue;
+    }
         results.push({ ...base, outcome: 'stale', reason: `result is for ${printed ?? 'an invalid date'}` });
         continue;
       }
@@ -58,6 +62,10 @@ export function ingestMessage(store: Store, msg: IncomingMessage, timeZone: stri
       puzzle ??= printed;
     }
     const base = { game: game.id, score: result.score, maxScore: result.maxScore, day };
+    if (game.startDay && day < game.startDay) {
+      results.push({ ...base, outcome: 'stale', reason: `${game.name} counts from ${game.startDay}` });
+      continue;
+    }
     if (puzzle && store.puzzleSeenBefore(game.id, puzzle, day)) {
       results.push({ ...base, outcome: 'stale', reason: `puzzle ${puzzle} was already played on an earlier day` });
       continue;

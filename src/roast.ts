@@ -1,6 +1,6 @@
 import { extractReply, Pseudonyms, type AskFn } from './ai.js';
 import type { ScoreRow } from './db.js';
-import { GAMES } from './games/index.js';
+import { beats, bestOf, GAMES, lowerIsBetter, roundAverage, scaleText, worstOf } from './games/index.js';
 import { addDays, minutesOfDay } from './time.js';
 
 /** A roast looks at this many days of results. */
@@ -174,16 +174,17 @@ function allTimeLines(all: ScoreRow[], target: Candidate, t: string): string[] {
     const rows = all.filter((r) => r.game === game.id);
     const own = rows.filter((r) => r.player_jid === target.jid);
     if (own.length === 0) continue;
-    const pick = (xs: ScoreRow[], lowest: boolean) =>
-      xs.reduce((a, b) => ((lowest ? b.score < a.score : b.score > a.score) ? b : a));
-    const describe = (lowest: boolean) => {
-      const mine = pick(own, lowest);
-      const group = pick(rows, lowest).score;
-      const others = new Set(rows.filter((r) => (lowest ? r.score < mine.score : r.score > mine.score)).map((r) => r.player_jid));
+    // worst = true: the worst result (for Globle: the most guesses).
+    const isBetter = (a: number, b: number, worst: boolean) => (worst ? beats(game, b, a) : beats(game, a, b));
+    const pick = (xs: ScoreRow[], worst: boolean) => xs.reduce((a, b) => (isBetter(b.score, a.score, worst) ? b : a));
+    const describe = (worst: boolean) => {
+      const mine = pick(own, worst);
+      const group = pick(rows, worst).score;
+      const others = new Set(rows.filter((r) => isBetter(r.score, mine.score, worst)).map((r) => r.player_jid));
       const record =
         mine.score === group
-          ? `the ${lowest ? 'lowest' : 'highest'} anyone in the group ever scored`
-          : `${others.size} ${others.size === 1 ? 'player has' : 'players have'} ${lowest ? 'scored lower' : 'scored higher'}`;
+          ? `the ${worst ? 'worst' : 'best'} anyone in the group ever scored`
+          : `${others.size} ${others.size === 1 ? 'player has' : 'players have'} done ${worst ? 'worse' : 'better'}`;
       return `${mine.score} (${dayLabel.format(new Date(`${mine.game_day}T12:00:00Z`))}, ${record})`;
     };
     lines.push(`- ${game.name}: worst ever ${describe(true)}; best ever ${describe(false)}`);
@@ -208,15 +209,16 @@ export function buildRoastPrompt(rows: ScoreRow[], target: Candidate, pseudo: Ps
     if (gameRows.length === 0) continue; // nobody played it: nothing to roast about
     const own = gameRows.filter((r) => r.player_jid === target.jid).map((r) => r.score);
     const others = gameRows.filter((r) => r.player_jid !== target.jid).map((r) => r.score);
-    let line = `- ${game.name} (max ${game.maxScore}): `;
+    let line = `- ${game.name} (${scaleText(game)}): `;
     if (own.length === 0) {
       line += `${t} did not play it once`;
     } else {
       const byPlayer = new Map<string, number[]>();
       for (const r of gameRows) byPlayer.set(r.player_jid, [...(byPlayer.get(r.player_jid) ?? []), r.score]);
-      const averages = [...byPlayer.values()].map(avg);
-      const ownAvg = avg(own);
-      const rank = 1 + averages.filter((a) => a > ownAvg).length;
+      const mean = (xs: number[]) => roundAverage(game, xs.reduce((a, b) => a + b, 0) / xs.length);
+      const averages = [...byPlayer.values()].map(mean);
+      const ownAvg = mean(own);
+      const rank = 1 + averages.filter((a) => beats(game, a, ownAvg)).length;
 
       // Daily wins and last places, only on days with at least two players.
       let wins = 0;
@@ -227,16 +229,16 @@ export function buildRoastPrompt(rows: ScoreRow[], target: Candidate, pseudo: Ps
         const mine = dayRows.find((r) => r.player_jid === target.jid);
         if (!mine || dayRows.length < 2) continue;
         const scores = dayRows.map((r) => r.score);
-        if (mine.score === Math.max(...scores)) wins += 1;
-        if (mine.score === Math.min(...scores)) lasts += 1;
+        if (mine.score === bestOf(game, scores)) wins += 1;
+        if (mine.score === worstOf(game, scores)) lasts += 1;
       }
 
       line +=
-        `${t} played it on ${own.length} of the ${plural(byDay.size, 'day', 'days')} anyone played it, average ${ownAvg}, best ${Math.max(...own)}, ` +
-        `worst ${Math.min(...own)}, rank ${rank} of ${byPlayer.size} by average (group's best average ${Math.max(...averages)}), ` +
+        `${t} played it on ${own.length} of the ${plural(byDay.size, 'day', 'days')} anyone played it, average ${ownAvg}, best ${bestOf(game, own)}, ` +
+        `worst ${worstOf(game, own)}, rank ${rank} of ${byPlayer.size} by average (group's best average ${bestOf(game, averages)}), ` +
         `${plural(wins, 'daily win', 'daily wins')}, ${plural(lasts, 'time', 'times')} last of the day`;
     }
-    if (others.length > 0) line += `; the others average ${avg(others)}`;
+    if (others.length > 0) line += `; the others average ${lowerIsBetter(game) ? roundAverage(game, others.reduce((a, b) => a + b, 0) / others.length) : avg(others)}`;
     lines.push(line);
   }
 

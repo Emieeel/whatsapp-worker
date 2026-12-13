@@ -127,6 +127,17 @@ describe('ignored scores', () => {
   });
 });
 
+describe('start day', () => {
+  it('ignores Globle results before it counted', () => {
+    const store = new Store(':memory:');
+    const text = '🌎 Dec 13, 2026 🌍\n🟥🟧🟩 = 3\n#globle';
+    const r = ingestMessage(store, message({ text, timestamp: cet('2026-12-13T18:00:00') }), TZ);
+    expect(r[0]).toMatchObject({ outcome: 'stale', reason: 'Globle counts from 2026-12-14' });
+    const next = ingestMessage(store, message({ text: text.replace('Dec 13', 'Dec 14'), timestamp: cet('2026-12-14T18:00:00') }), TZ);
+    expect(next[0]).toMatchObject({ outcome: 'inserted', day: '2026-12-14' });
+  });
+});
+
 describe('Store', () => {
   it('tracks scheduled posts', () => {
     const store = new Store(':memory:');
